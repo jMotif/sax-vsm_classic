@@ -5,6 +5,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [2.1.1] — 2026-12-02
+
 ### Fixed
 - **`KMeans`:** an emptied cluster no longer crashes the run (`IllegalArgumentException`
   from `meanVector`); it keeps its previous centroid and may re-capture points. Reachable
