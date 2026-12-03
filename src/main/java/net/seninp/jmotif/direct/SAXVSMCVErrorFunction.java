@@ -146,7 +146,7 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
       while (!samples2go.isEmpty()) {
 
         consoleLogger
-            .debug("cross valiadtion iteration, in stack " + samples2go.size() + " series");
+            .debug("cross-validation iteration, in stack " + samples2go.size() + " series");
 
         // extracting validation samples batch and building to remove collection
         //
@@ -167,7 +167,7 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
 
         }
 
-        consoleLogger.debug("cross valiadtion sample: " + currentValidationSample.toString());
+        consoleLogger.debug("cross-validation sample: " + currentValidationSample.toString());
 
         // adjust word bags
         //
