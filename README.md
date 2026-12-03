@@ -30,6 +30,8 @@ From Maven Central (also on [GitHub Packages](https://github.com/jMotif/sax-vsm_
 
 Gradle: `implementation("net.seninp:sax-vsm:2.1.1")`
 
+Requires Java 21 or newer. sax-vsm 2.1.1 depends on jmotif-sax 2.0.1.
+
 ## In a nutshell
 
 The algorithm has two steps, training and classification.
@@ -375,7 +377,7 @@ RePair) and for SAX-VSM accuracy on CBF and Gun_Point live in
 - `KMeans` stops after 500 iterations; all-zero tf·idf vectors could previously loop forever.
 - `TextProcessor.tfidfToTable` formats numbers with `Locale.US`, so decimal-comma locales no longer break its comma-separated output.
 
-Earlier releases are described in [CHANGELOG.md](CHANGELOG.md).
+[CHANGELOG.md](CHANGELOG.md) lists every release, with dates, and the unreleased changes on master.
 
 ## References
 

@@ -2,8 +2,20 @@
 
 All notable changes to sax-vsm are documented here.
 This project adheres to [Semantic Versioning](https://semver.org/).
+Dates are those of the release tags.
 
 ## [Unreleased]
+
+### Changed
+- **Dependencies:** jmotif-sax 2.0.1 → 2.0.2, SLF4J 2.0.9 → 2.0.20, Logback 1.3.14 → 1.6.8
+  (runtime scope), JCommander 1.78 → 1.82.
+- **Build:** Maven plugins updated (compiler 3.16.0, surefire 3.6.1, javadoc 3.12.0,
+  JaCoCo 0.8.16, PMD plugin 3.28.0, SpotBugs plugin 4.10.5.0, Central publishing 0.12.0).
+- **Code:** PMD 7.17 findings cleared with no change in behaviour (index increments moved
+  out of expressions in `KMeans`, `SAXVSMClustering`, `SAXVSMClusteringCLI` and
+  `TextProcessor`; `SAXVSMDirectSampler` times with `System.currentTimeMillis()`).
+- **CI and publishing:** updated GitHub Actions and fewer macOS jobs; the publish workflow
+  also deploys to GitHub Packages and can re-publish an existing tag.
 
 ## [2.1.1] — 2026-12-02
 
@@ -61,6 +73,20 @@ and Java; verified 3-way identical on CBF via
 [jmotif-conformance](https://github.com/jMotif/jmotif-conformance). Published to Maven
 Central.
 
-## [2.0.0] — 2026-06-30
+## [2.0.0] — 2026-06-29
 
 First release of the aligned 2.x SAX-VSM classifier line. See git tag `sax-vsm-2.0.0`.
+
+(This entry was dated 2026-06-30, the day the GitHub release page was created; the tag
+and the Maven Central upload are dated 2026-06-29.)
+
+## [1.1.0] — 2021-12-28
+
+- First release on Maven Central. Depends on jmotif-sax 1.2.0; deprecated API calls
+  replaced; CI on GitHub Actions.
+
+## [0.0.1 – 1.0.0] — 2015-11-09 to 2017-10-04
+
+- Source-only tags: the POM carried `-SNAPSHOT` versions and none was published to Maven
+  Central. Built on jmotif-sax 1.0.1 (0.0.1) and 1.1.2 (0.0.3 to 1.0.0).
+- Tags: 0.0.1 (2015-11-09), 0.0.3 (2017-09-30), 0.0.4 (2017-10-04), 1.0.0 (2017-10-04).
