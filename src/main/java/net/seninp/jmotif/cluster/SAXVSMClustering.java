@@ -49,9 +49,8 @@ public final class SAXVSMClustering {
   public static Map<String, String> seriesLabels(Map<String, List<double[]>> data) {
     HashMap<String, String> labels = new HashMap<String, String>();
     for (Map.Entry<String, List<double[]>> e : data.entrySet()) {
-      int index = 0;
       for (int i = 0; i < e.getValue().size(); i++) {
-        labels.put(e.getKey() + ":" + index++, e.getKey());
+        labels.put(e.getKey() + ":" + i, e.getKey());
       }
     }
     return labels;

@@ -5,7 +5,6 @@ import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -155,7 +154,7 @@ public class SAXVSMDirectSampler {
       System.exit(-10);
     }
 
-    Date start = new Date();
+    long start = System.currentTimeMillis();
 
     lowerBounds = new int[] { SAXVSMDirectSamplerParams.SAX_WINDOW_SIZE_MIN,
         SAXVSMDirectSamplerParams.SAX_PAA_SIZE_MIN,
@@ -176,15 +175,15 @@ public class SAXVSMDirectSampler {
     consoleLogger.info(
         "running sampling for " + NumerosityReductionStrategy.NONE.toString() + " strategy...");
     Params noredParams = sample(NumerosityReductionStrategy.NONE);
-    Date finish = new Date();
+    long finish = System.currentTimeMillis();
 
     classify(classicParams);
     classify(exactParams);
     classify(noredParams);
 
     consoleLogger
-        .info("all done in # " + Long.valueOf(finish.getTime() - start.getTime()).toString()
-            + " ms; that is " + SAXProcessor.timeToString(start.getTime(), finish.getTime()));
+        .info("all done in # " + Long.valueOf(finish - start).toString()
+            + " ms; that is " + SAXProcessor.timeToString(start, finish));
   }
 
   private static void classify(Params params) throws Exception {

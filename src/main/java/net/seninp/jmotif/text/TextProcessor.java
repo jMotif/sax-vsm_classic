@@ -147,7 +147,8 @@ public final class TextProcessor {
       String classLabel = e.getKey();
       int index = 0;
       for (double[] series : e.getValue()) {
-        res.add(seriesToWordBag(classLabel + ":" + index++, series, params));
+        res.add(seriesToWordBag(classLabel + ":" + index, series, params));
+        index++;
       }
     }
     return res;
