@@ -23,6 +23,11 @@ jobs:
         # The artifact targets release 21, so it can only run on JDK 21+.
         java: [ 21, 25 ]
         experimental: [false]
+        exclude:
+          # macOS runners are scarce on the Free plan (5 concurrent jobs per account) and
+          # GitHub-hosted macOS often fails to start a job; one JDK on macOS is enough.
+          - os: macos-latest
+            java: 25
     env:
       OS: ${{ matrix.os }}
 
