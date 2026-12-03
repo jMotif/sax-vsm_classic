@@ -5,6 +5,20 @@
 [![coverage](https://codecov.io/github/jMotif/sax-vsm_classic/graph/badge.svg?branch=master)](https://codecov.io/github/jMotif/sax-vsm_classic?branch=master)
 [![License](https://img.shields.io/github/license/jMotif/sax-vsm_classic)](https://www.gnu.org/licenses/gpl-2.0.html)
 
+### Install
+
+From Maven Central (also on [GitHub Packages](https://github.com/jMotif/sax-vsm_classic/packages)):
+
+```xml
+<dependency>
+  <groupId>net.seninp</groupId>
+  <artifactId>sax-vsm</artifactId>
+  <version>2.1.1</version>
+</dependency>
+```
+
+Gradle: `implementation("net.seninp:sax-vsm:2.1.1")`
+
 #### This code supports our publication:
 
 Senin, Pavel and Malinchik, Sergey, [*SAX-VSM: Interpretable Time Series Classification Using SAX and Vector Space Model*](https://github.com/csdl/techreports/raw/master/techreports/2011/11-09/11-09.pdf), Data Mining (ICDM), 2013 IEEE 13th International Conference on, pp.1175,1180, 7-10 Dec. 2013.
