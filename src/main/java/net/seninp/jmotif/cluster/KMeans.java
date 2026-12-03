@@ -107,7 +107,8 @@ public final class KMeans {
 
     int i = 0;
     for (String key : chosen) {
-      centroids.put(String.valueOf(i++), copyVector(tfidf.get(key)));
+      centroids.put(String.valueOf(i), copyVector(tfidf.get(key)));
+      i++;
     }
     return centroids;
   }

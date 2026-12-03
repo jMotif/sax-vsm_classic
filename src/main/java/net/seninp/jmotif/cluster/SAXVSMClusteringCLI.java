@@ -162,8 +162,9 @@ public final class SAXVSMClusteringCLI {
         Integer n = counts.get(lab);
         counts.put(lab, n == null ? 1 : n + 1);
       }
-      lines[i++] = "  cluster " + cluster.getKey() + " (n=" + cluster.getValue().size()
+      lines[i] = "  cluster " + cluster.getKey() + " (n=" + cluster.getValue().size()
           + "): " + counts;
+      i++;
     }
     return lines;
   }
