@@ -6,6 +6,8 @@ Dates are those of the release tags.
 
 ## [Unreleased]
 
+## [2.1.2] — 2026-12-04
+
 ### Changed
 - **Dependencies:** jmotif-sax 2.0.1 → 2.0.3 (2.0.3: HOT-SAX and brute-force discord search
   consider the last window; HOT-SAX about 3× faster with the same results), SLF4J 2.0.9 →

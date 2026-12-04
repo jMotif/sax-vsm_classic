@@ -24,13 +24,13 @@ From Maven Central (also on [GitHub Packages](https://github.com/jMotif/sax-vsm_
 <dependency>
   <groupId>net.seninp</groupId>
   <artifactId>sax-vsm</artifactId>
-  <version>2.1.1</version>
+  <version>2.1.2</version>
 </dependency>
 ```
 
-Gradle: `implementation("net.seninp:sax-vsm:2.1.1")`
+Gradle: `implementation("net.seninp:sax-vsm:2.1.2")`
 
-Requires Java 21 or newer. sax-vsm 2.1.1 depends on jmotif-sax 2.0.1.
+Requires Java 21 or newer. sax-vsm 2.1.2 depends on jmotif-sax 2.0.3.
 
 ## In a nutshell
 
@@ -54,26 +54,26 @@ The code is written in Java and builds with Maven. The `single` profile also ass
 	[INFO] Scanning for projects...
 	[INFO]
 	[INFO] -------------------------< net.seninp:sax-vsm >-------------------------
-	[INFO] Building sax-vsm 2.1.1
+	[INFO] Building sax-vsm 2.1.2
 	[INFO] --------------------------------[ jar ]---------------------------------
 	...
-	[INFO] Building jar: .../target/sax-vsm-2.1.1.jar
+	[INFO] Building jar: .../target/sax-vsm-2.1.2.jar
 	...
-	[INFO] Building jar: .../target/sax-vsm-2.1.1-jar-with-dependencies.jar
+	[INFO] Building jar: .../target/sax-vsm-2.1.2-jar-with-dependencies.jar
 	[INFO] ------------------------------------------------------------------------
 	[INFO] BUILD SUCCESS
 	[INFO] ------------------------------------------------------------------------
 
 Drop `-DskipTests` to run the test suite as part of the build. The build produces the
-thin `target/sax-vsm-2.1.1.jar` and the self-contained
-`target/sax-vsm-2.1.1-jar-with-dependencies.jar` used in the examples below. The
+thin `target/sax-vsm-2.1.2.jar` and the self-contained
+`target/sax-vsm-2.1.2-jar-with-dependencies.jar` used in the examples below. The
 examples use the Gun_Point and CBF datasets bundled under `src/resources/data/`.
 
 ## Running the classifier
 
 Class `net.seninp.jmotif.SAXVSMClassifier` runs from the command line; without parameters it prints usage help. The options are `-train`, `-test`, `-w`/`--window_size` (default 30), `-p`/`--word_size` (default 4), `-a`/`--alphabet_size` (default 3), `--strategy`, one of `NONE`, `EXACT`, `MINDIST` (default `EXACT`), and `--threshold` (default 0.01). A run on the Gun_Point dataset:
 
-	$ java -cp "target/sax-vsm-2.1.1-jar-with-dependencies.jar" net.seninp.jmotif.SAXVSMClassifier \
+	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.SAXVSMClassifier \
 	  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
 	  -w 33 -p 17 -a 15
 	15:03:44.144 [main] INFO net.seninp.jmotif.SAXVSMClassifier -- trainData classes: 2, series length: 150
@@ -102,7 +102,7 @@ The first step of the algorithm, SAX discretization, needs three parameters: the
 
 The DiRect sampler, `net.seninp.jmotif.direct.SAXVSMDirectSampler`, is the main class of the fat jar, so `java -jar` runs it. The options are `-wmin`/`-wmax` (default 10/100), `-pmin`/`-pmax` (default 3/10), `-amin`/`-amax` (default 3/5), `--threshold` (default 0.01), `--hold_out` (default 1), `-i`/`--iter` (default 1), and `-b`/`--break` (default 0.001). The series in Gun_Point have length 150, so the run below searches window sizes 10–150, PAA sizes 5–75, and alphabet sizes 2–18:
 
-	$ java -jar target/sax-vsm-2.1.1-jar-with-dependencies.jar \
+	$ java -jar target/sax-vsm-2.1.2-jar-with-dependencies.jar \
 	  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
 	  -wmin 10 -wmax 150 -pmin 5 -pmax 75 -amin 2 -amax 18 --hold_out 1 -i 3
 
@@ -168,7 +168,7 @@ As shown in our paper, DiRect is much faster than a grid search. The illustratio
 
 Class `net.seninp.jmotif.direct.SAXVSMPatternExplorer` prints the five highest-weighted patterns of each class, the training series that contain them with a per-point weight "heat" vector, and the test series misclassified at the given parameters. It takes positional arguments: training file, test file, window size, PAA size, alphabet size, and strategy:
 
-	$ java -cp "target/sax-vsm-2.1.1-jar-with-dependencies.jar" net.seninp.jmotif.direct.SAXVSMPatternExplorer \
+	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.direct.SAXVSMPatternExplorer \
 	  src/resources/data/Gun_Point/Gun_Point_TRAIN src/resources/data/Gun_Point/Gun_Point_TEST 33 17 15 EXACT
 	...
 	Class key: 1
@@ -242,7 +242,7 @@ The golden tests are in [`TestSAXVSMClustering`](src/test/java/net/seninp/jmotif
 
 **Command-line clustering.** Class [`SAXVSMClusteringCLI`](src/main/java/net/seninp/jmotif/cluster/SAXVSMClusteringCLI.java) prints usage when run without parameters. Its options are the classifier's SAX options plus `-train`, `-k` (default 3), `-m`/`--method` (`kmeans` or `hierarchical`), `--linkage` (`single` or `complete`), `--init` (`random` or `furthest_first`), `--seed`, and an optional `--newick_out` file. k-means on the CBF train set:
 
-	$ java -cp "target/sax-vsm-2.1.1-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
+	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
 	  -train src/resources/data/cbf/CBF_TRAIN -k 3 -w 60 -p 8 -a 6 --init furthest_first --seed 2
 	...
 	clustering results: method kmeans, strategy EXACT, window 60, PAA 8, alphabet 6, k 3, init furthest_first, seed 2, purity 0.90
@@ -252,7 +252,7 @@ The golden tests are in [`TestSAXVSMClustering`](src/test/java/net/seninp/jmotif
 
 Single-linkage hierarchical clustering with a 3-way partition:
 
-	$ java -cp "target/sax-vsm-2.1.1-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
+	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
 	  -train src/resources/data/cbf/CBF_TRAIN -k 3 -m hierarchical --linkage single -w 60 -p 8 -a 6
 	...
 	clustering results: method hierarchical, strategy EXACT, window 60, PAA 8, alphabet 6, k 3, linkage single, purity 1.00
@@ -370,6 +370,12 @@ RePair) and for SAX-VSM accuracy on CBF and Gun_Point live in
 [jmotif-conformance](https://github.com/jMotif/jmotif-conformance).
 
 ## What's new
+
+**2.1.2** (2026-12-04):
+
+- Depends on jmotif-sax 2.0.3: HOT-SAX and brute-force discord search consider the last window, and HOT-SAX runs about 3× faster with the same results.
+- Log messages spell "cross validation" and "parameters" correctly.
+- Updated dependencies (SLF4J 2.0.20, Logback 1.6.8, JCommander 1.82) and build plugins.
 
 **2.1.1** (2026-12-02), a bug-fix release:
 
