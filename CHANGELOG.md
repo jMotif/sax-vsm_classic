@@ -6,6 +6,13 @@ Dates are those of the release tags.
 
 ## [Unreleased]
 
+### Fixed
+- **Fat jar logs INFO.** `sax-vsm-*-jar-with-dependencies.jar` had no Logback configuration,
+  so Logback fell back to DEBUG: the DiRect sampler printed about 4,800 debug lines per run.
+  The jar now carries an INFO configuration in the same console format
+  (`src/assembly/logback.xml`, added by a custom assembly descriptor). The library jar on
+  Maven Central still carries none. `-Dlogback.configurationFile=<file>` overrides it.
+
 ## [2.1.2] — 2026-12-04
 
 ### Changed

@@ -106,8 +106,8 @@ The DiRect sampler, `net.seninp.jmotif.direct.SAXVSMDirectSampler`, is the main 
 	  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
 	  -wmin 10 -wmax 150 -pmin 5 -pmax 75 -amin 2 -amax 18 --hold_out 1 -i 3
 
-The run takes a few seconds. Besides the lines below, it logs several thousand `DEBUG`
-lines from the cross-validation; append `| grep -v DEBUG` to hide them. In this excerpt
+The run takes a few seconds. The fat jar logs at INFO; to see the cross-validation's
+`DEBUG` lines, run it with `-Dlogback.configurationFile=<your logback.xml>`. In this excerpt
 the log prefix (`HH:MM:SS.mmm [main] INFO net.seninp.jmotif.direct.SAXVSMDirectSampler -- `)
 is trimmed:
 
