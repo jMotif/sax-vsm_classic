@@ -316,7 +316,7 @@ archive: ARSim, Cricket, Mallet, Passgraph and Shield. Others appear under their
 for example 50words as FiftyWords and Lighting2 as Lightning2.
 
 <!-- ucr-accuracy:start -->
-_Generated 2026-12-04 17:03 UTC by `python3 scripts/ucr_accuracy.py --ucr-dir <UCRArchive_2018> --ensemble 3 --from-csv ucr_accuracy_vote.csv --update-readme` (sax-vsm 2.1.3-SNAPSHOT (feat/ensemble-vote at f5ab96c; src/ and pom.xml as merged in #24), openjdk version "21.0.13.1" 2026-11-17, AMD Ryzen 9 5950X 16-Core Processor; UCR 2018, --hold_out 1, -i 10, --ensemble 3)._
+_Generated 2026-12-04 17:44 UTC by `python3 scripts/ucr_accuracy.py --ucr-dir <UCRArchive_2018> --ensemble 3 --from-csv ucr_accuracy_vote.csv --update-readme` (sax-vsm 2.1.3-SNAPSHOT (sax-vsm-2.1.0-21-g3791108), openjdk version "21.0.13.1" 2026-11-17, AMD Ryzen 9 5950X 16-Core Processor; UCR 2018, --hold_out 1, -i 10, --ensemble 3)._
 
 | Dataset | Classes | Length | Train / test | Euclidean 1NN | DTW 1NN | SAX-VSM | SAX-VSM vote | SAX-VSM CV error | SAX-VSM parameters (strategy, window, PAA, alphabet) |
 |---|:---:|---:|---:|---:|---:|---:|---:|---:|---|
