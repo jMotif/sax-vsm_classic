@@ -114,7 +114,7 @@ public class Params {
     }
     if (!(nThreshold >= 0)) {
       throw new IllegalArgumentException(
-          "SAX normalization threshold " + nThreshold + " must not be negative");
+          "SAX normalization threshold " + nThreshold + " must be at least 0");
     }
   }
 

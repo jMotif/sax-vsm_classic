@@ -3,10 +3,13 @@ package net.seninp.jmotif.cluster;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import org.junit.After;
 import org.junit.Test;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
@@ -88,5 +91,23 @@ public class TestSAXVSMClusteringCLI {
     }
     assertEquals("Error: SAX window size 129 must be between 2 and the series length, 128",
         captured.toString(StandardCharsets.UTF_8).trim());
+  }
+
+  @Test
+  public void malformedDataFileReportsItsError() throws Exception {
+    Path file = Files.createTempFile("sax-vsm-bad", ".txt");
+    Files.writeString(file, "1 0.5 1.2.3 0.7\n");
+    PrintStream err = System.err;
+    ByteArrayOutputStream captured = new ByteArrayOutputStream();
+    System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+    try {
+      assertEquals(-10, SAXVSMClusteringCLI.run(new String[] { "-train", file.toString() }));
+    }
+    finally {
+      System.setErr(err);
+      Files.delete(file);
+    }
+    // only the parameter check reports one line; a parse error keeps its stack trace
+    assertTrue(captured.toString(StandardCharsets.UTF_8).contains("NumberFormatException"));
   }
 }

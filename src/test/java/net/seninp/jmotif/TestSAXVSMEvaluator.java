@@ -55,7 +55,8 @@ public class TestSAXVSMEvaluator {
         { 1, 1, 6, 0.01, "SAX window size 1" }, { 60, 61, 6, 0.01, "SAX PAA size 61" },
         { 60, 0, 6, 0.01, "SAX PAA size 0" }, { 60, 8, 1, 0.01, "SAX alphabet size 1" },
         { 60, 8, 21, 0.01, "SAX alphabet size 21" },
-        { 60, 8, 6, -0.5, "SAX normalization threshold -0.5" } };
+        { 60, 8, 6, -0.5, "SAX normalization threshold -0.5" },
+        { 60, 8, 6, Double.NaN, "SAX normalization threshold NaN" } };
     for (Object[] c : cases) {
       Params p = new Params((Integer) c[0], (Integer) c[1], (Integer) c[2], (Double) c[3],
           NumerosityReductionStrategy.EXACT);
@@ -63,9 +64,24 @@ public class TestSAXVSMEvaluator {
           () -> SAXVSMEvaluator.evaluate(train, test, p));
       assertTrue(e.getMessage(), e.getMessage().startsWith((String) c[4]));
     }
-    // the window may span the whole series
-    assertEquals(900, SAXVSMEvaluator
-        .evaluate(train, test, new Params(128, 8, 6, 0.01, NumerosityReductionStrategy.EXACT))
-        .getTotal());
+    // the bounds themselves are accepted: a window spanning the whole series, a PAA size equal to
+    // the window, the largest alphabet, a zero threshold
+    for (Params p : new Params[] { new Params(128, 8, 6, 0.01, NumerosityReductionStrategy.EXACT),
+        new Params(2, 2, 2, 0.0, NumerosityReductionStrategy.EXACT),
+        new Params(60, 8, 20, 0.01, NumerosityReductionStrategy.EXACT) }) {
+      assertEquals(p.toString(), 900, SAXVSMEvaluator.evaluate(train, test, p).getTotal());
+    }
+  }
+
+  @Test
+  public void testEmptyDataIsRejected() throws Exception {
+    Map<String, List<double[]>> data = UCRUtils.readUCRData(CBF_TRAIN);
+    // no accuracy is defined; the empty test set used to give accuracy 0
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> SAXVSMEvaluator.evaluate(data, Map.of(), CBF_PARAMS));
+    assertEquals("the test data hold no series", e.getMessage());
+    e = assertThrows(IllegalArgumentException.class,
+        () -> SAXVSMEvaluator.evaluate(Map.of("1", List.of()), data, CBF_PARAMS));
+    assertEquals("the training data hold no series", e.getMessage());
   }
 }

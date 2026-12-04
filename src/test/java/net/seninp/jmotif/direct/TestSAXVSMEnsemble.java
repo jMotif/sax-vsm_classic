@@ -1,6 +1,7 @@
 package net.seninp.jmotif.direct;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -57,8 +58,13 @@ public class TestSAXVSMEnsemble {
     Map<String, List<double[]>> train = UCRUtils.readUCRData(TRAIN);
     Map<String, List<double[]>> test = UCRUtils.readUCRData(TEST);
     Params p = new Params(33, 17, 15, 0.01, NumerosityReductionStrategy.EXACT);
-    // no test data: no error
-    assertEquals(0.0, SAXVSMDirectSampler.ensembleError(train, Map.of(), List.of(p)), 0.0);
+    // no test or no training data: no error rate is defined
+    assertThrows(IllegalArgumentException.class,
+        () -> SAXVSMDirectSampler.ensembleError(train, Map.of(), List.of(p)));
+    assertThrows(IllegalArgumentException.class,
+        () -> SAXVSMDirectSampler.ensembleError(Map.of("1", List.of()), test, List.of(p)));
+    assertThrows(IllegalArgumentException.class,
+        () -> SAXVSMDirectSampler.ensembleError(Map.of(), test, List.of(p)));
     // no members: every sum is zero, and a series with all sums zero counts as misclassified
     assertEquals(1.0, SAXVSMDirectSampler.ensembleError(train, test, List.of()), 0.0);
   }

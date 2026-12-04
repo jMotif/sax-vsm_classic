@@ -280,10 +280,13 @@ public class SAXVSMDirectSampler {
    * @param test the test data.
    * @param members the parameter points that vote.
    * @return the test error.
+   * @throws IllegalArgumentException if either data set holds no series.
    * @throws Exception if SAX fails.
    */
   static double ensembleError(Map<String, List<double[]>> train,
       Map<String, List<double[]>> test, List<Params> members) throws Exception {
+    SAXVSMEvaluator.requireSeries(train, "training");
+    SAXVSMEvaluator.requireSeries(test, "test");
     List<String> labels = new ArrayList<String>(train.keySet());
     Collections.sort(labels);
     List<String> testLabels = new ArrayList<String>(test.keySet());
@@ -319,7 +322,7 @@ public class SAXVSMDirectSampler {
         wrong++;
       }
     }
-    return series.isEmpty() ? 0.0d : (double) wrong / series.size();
+    return (double) wrong / series.size();
   }
 
   private static Params sample(NumerosityReductionStrategy strategy) {

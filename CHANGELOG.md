@@ -44,7 +44,8 @@ master cannot be mistaken for the released jar.
   runs, but the sampler always passed an unseeded `Random`, so the command line could not repeat
   a run's folds. The sampler now seeds every strategy's CV function with `--seed`, or with a
   seed it draws, and prints it as `CV seed:` in the parameter banner. With `--hold_out 1` the
-  seed changes nothing.
+  seed changes nothing. With `--hold_out` > 1 the three strategies of one run now start from
+  the same fold order; before, each drew its own.
 
 ### Changed
 - **Logback is an optional dependency.** Since 2.1.2 `logback-classic` was declared in runtime
@@ -58,10 +59,15 @@ master cannot be mistaken for the released jar.
   the DiRect sampler's test classification, and the `--ensemble` vote counted only test series of
   classes present in the training data. A test series of any other class was skipped, so the
   accuracy covered a subset; on CBF trained without class 3 the classifier reported error 0.00
-  over 598 test series instead of 0.33556 over all 900. A training class with no test series ended `evaluate` and the sampler with a
-  `NullPointerException`. Every test series now counts, and one whose class the training data
-  lack is an error. The UCR table does not change: every UCR training set holds every test
-  class.
+  over 598 test series instead of 0.33556 over all 900. A training class with no test series
+  ended `evaluate`, the sampler and `SAXVSMPatternExplorer` with a `NullPointerException`.
+  Every test series now counts, and one whose class the training data lack is an error. The
+  UCR table does not change: every UCR training set holds every test class.
+- **Empty data sets.** With no test series, `evaluate` returned accuracy 0 (error 1.0) and the
+  `--ensemble` vote error 0.0; with an empty training map the vote failed with an
+  `ArrayIndexOutOfBoundsException`. Both now throw `IllegalArgumentException` when either data
+  set holds no series. The command
+  lines never reached this case: an empty file already ended them while loading.
 - **`--hold_out` 0 or negative** made the first CV evaluation loop forever. The sampler now
   rejects it, and `SAXVSMCVErrorFunction` throws `IllegalArgumentException`.
 - **SAX parameter checks.** Nothing checked the window, PAA and alphabet sizes, and the same bad
@@ -71,9 +77,10 @@ master cannot be mistaken for the released jar.
   `Params.validate` now checks window 2 to the series length, PAA 1 to the window, alphabet 2 to
   20 and threshold at least 0. `SAXVSMEvaluator.evaluate` and `SAXVSMCVErrorFunction.valueAt`
   throw `IllegalArgumentException`; the classifier, sampler, clustering and pattern-explorer
-  command lines print one `Error:` line and exit with status -10 (246 in a shell). The sampler checks its search
-  ranges the same way; a PAA range reaching above the window range stays allowed, and the CV
-  function still gives such points error 1.0.
+  command lines print one `Error:` line and exit with status -10 (246 in a shell). The sampler
+  checks its search ranges the same way; a PAA range reaching above the window range stays
+  allowed, and the CV function still gives such points error 1.0. Other errors, such as a
+  malformed data file, keep their stack trace.
 - **Accuracy-table provenance.** `ucr_accuracy.py --from-csv` stamped the table with the commit,
   Java and CPU of the machine that rebuilt it, not of the run that produced the numbers. A run
   now writes them to `<out>.env` beside its CSV, and `--from-csv` reads that file back.

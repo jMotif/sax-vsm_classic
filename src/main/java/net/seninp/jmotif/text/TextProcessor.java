@@ -56,7 +56,9 @@ public final class TextProcessor {
   }
 
   /**
-   * Converts time series to a word bag.
+   * Converts time series to a word bag. The parameters are not checked here, since the CV and
+   * the vote call this for every series at every point: a window longer than the series gives an
+   * empty bag, and other bad values fail in SAX. Entry points check them with Params.validate.
    * 
    * @param label the wordbag label.
    * @param ts timeseries.

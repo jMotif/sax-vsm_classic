@@ -193,7 +193,8 @@ public class SAXVSMPatternExplorer {
       }
 
       System.out.print("Missclassified for Class key: " + className + CR);
-      List<double[]> testD = testData.get(className);
+      // a training class may have no test series
+      List<double[]> testD = testData.getOrDefault(className, List.of());
       int seriesIdx = 0;
       for (double[] series : testD) {
         int classificationResult = tp.classify(className, series, tfidf, params);

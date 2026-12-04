@@ -97,7 +97,7 @@ public class SAXVSMDirectSamplerParams {
         maxAlphabet, String.valueOf(maxAlphabet));
     if (!(SAX_NORM_THRESHOLD >= 0)) {
       throw new IllegalArgumentException(
-          "--threshold " + SAX_NORM_THRESHOLD + " must not be negative");
+          "--threshold " + SAX_NORM_THRESHOLD + " must be at least 0");
     }
     if (HOLD_OUT_NUM < 1) {
       throw new IllegalArgumentException("--hold_out " + HOLD_OUT_NUM + " must be at least 1");

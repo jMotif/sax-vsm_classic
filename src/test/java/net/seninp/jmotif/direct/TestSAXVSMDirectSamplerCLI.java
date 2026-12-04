@@ -43,9 +43,23 @@ public class TestSAXVSMDirectSamplerCLI {
   public void testBadSearchBoxIsRejected() throws Exception {
     String[][] cases = { { "-wmax", "151", "-wmax 151: the window size must be at most the series "
         + "length, 150" }, { "-amax", "21", "-amax 21: the alphabet size must be at most 20" },
-        { "-pmin", "0", "-pmin 0: the PAA size must be at least 1" } };
+        { "-pmin", "0", "-pmin 0: the PAA size must be at least 1" },
+        { "-wmin", "1", "-wmin 1: the window size must be at least 2" },
+        { "-amin", "1", "-amin 1: the alphabet size must be at least 2" },
+        { "--threshold", "-1", "--threshold -1.0 must be at least 0" },
+        { "--threshold", "NaN", "--threshold NaN must be at least 0" } };
     for (String[] c : cases) {
       assertRejected(sampler(List.of(), "-train", GUN_TRAIN, "-test", GUN_TEST, c[0], c[1]), c[2]);
+    }
+    // the default window range is 10-100
+    String[][] pairs = { { "-wmin", "50", "-wmax", "40", "-wmin 50 must not exceed -wmax 40" },
+        { "-amin", "5", "-amax", "4", "-amin 5 must not exceed -amax 4" },
+        { "-pmin", "120", "-pmax", "130", "-pmin 120 must not exceed -wmax 100: the PAA size "
+            + "cannot exceed the window size" } };
+    for (String[] c : pairs) {
+      assertRejected(
+          sampler(List.of(), "-train", GUN_TRAIN, "-test", GUN_TEST, c[0], c[1], c[2], c[3]),
+          c[4]);
     }
   }
 
@@ -100,6 +114,29 @@ public class TestSAXVSMDirectSamplerCLI {
     return res;
   }
 
+  private static List<String> seeds(CLIRunner.Run run) {
+    List<String> res = new ArrayList<String>();
+    for (String line : run.stdout) {
+      int i = line.indexOf("CV seed: ");
+      if (i >= 0) {
+        res.add(line.substring(i));
+      }
+    }
+    return res;
+  }
+
+  @Test
+  public void testSeedIsDrawnWhenNotGiven() throws Exception {
+    List<String> logLevels = List.of(SAMPLER_LOGGER + "=INFO");
+    String[] args = { "-train", GUN_TRAIN, "-test", GUN_TEST, "-i", "1" };
+    List<String> first = seeds(sampler(logLevels, args));
+    List<String> second = seeds(sampler(logLevels, args));
+    assertEquals(1, first.size());
+    assertEquals(1, second.size());
+    // a fixed default seed would make every run use the same folds
+    assertNotEquals(first, second);
+  }
+
   @Test
   public void testSameSeedSameFolds() throws Exception {
     List<String> logLevels = List.of(CV_LOGGER + "=DEBUG", SAMPLER_LOGGER + "=INFO");
@@ -114,5 +151,20 @@ public class TestSAXVSMDirectSamplerCLI {
     assertFalse("no folds logged", folds(first).isEmpty());
     assertEquals(folds(first), folds(second));
     assertNotEquals(folds(first), folds(other));
+    // the three strategies' CV functions get the same seed, so their first folds agree
+    List<String> firstFolds = new ArrayList<String>();
+    boolean newStrategy = false;
+    for (String line : first.stdout) {
+      if (line.contains("running sampling for ")) {
+        newStrategy = true;
+      }
+      else if (newStrategy && line.contains("cross-validation sample: ")) {
+        firstFolds.add(line.substring(line.indexOf("cross-validation sample: ")));
+        newStrategy = false;
+      }
+    }
+    assertEquals(3, firstFolds.size());
+    assertEquals(firstFolds.get(0), firstFolds.get(1));
+    assertEquals(firstFolds.get(0), firstFolds.get(2));
   }
 }

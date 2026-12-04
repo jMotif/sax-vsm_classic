@@ -56,10 +56,13 @@ public final class SAXVSMEvaluator {
    * @param params the SAX parameters.
    * @return the accuracy over all test series.
    * @throws SAXException if SAX fails.
-   * @throws IllegalArgumentException if the parameters do not fit the series.
+   * @throws IllegalArgumentException if either data set holds no series, or the parameters do not
+   *         fit the series.
    */
   public static Result evaluate(Map<String, List<double[]>> trainData,
       Map<String, List<double[]>> testData, Params params) throws SAXException {
+    requireSeries(trainData, "training");
+    requireSeries(testData, "test");
     params.validate(
         Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
     TextProcessor tp = new TextProcessor();
@@ -76,7 +79,23 @@ public final class SAXVSMEvaluator {
       }
     }
 
-    double accuracy = total == 0 ? 0.0d : (double) correct / (double) total;
+    double accuracy = (double) correct / (double) total;
     return new Result(accuracy, 1.0d - accuracy, correct, total);
+  }
+
+  /**
+   * Rejects a data set without series, on which no accuracy is defined.
+   * 
+   * @param data the series by class label.
+   * @param name the data set's name for the message, such as "training".
+   * @throws IllegalArgumentException if data holds no series.
+   */
+  public static void requireSeries(Map<String, List<double[]>> data, String name) {
+    for (List<double[]> series : data.values()) {
+      if (!series.isEmpty()) {
+        return;
+      }
+    }
+    throw new IllegalArgumentException("the " + name + " data hold no series");
   }
 }
