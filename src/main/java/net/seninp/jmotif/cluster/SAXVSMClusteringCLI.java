@@ -57,6 +57,10 @@ public final class SAXVSMClusteringCLI {
       }
       return 0;
     }
+    catch (IllegalArgumentException e) {
+      System.err.println("Error: " + e.getMessage());
+      return -10;
+    }
     catch (Exception e) {
       System.err.println("There was an error...." + StackTrace.toString(e));
       return -10;
@@ -74,6 +78,7 @@ public final class SAXVSMClusteringCLI {
     Params params = new Params(SAXVSMClusteringParams.SAX_WINDOW_SIZE,
         SAXVSMClusteringParams.SAX_PAA_SIZE, SAXVSMClusteringParams.SAX_ALPHABET_SIZE,
         SAXVSMClusteringParams.SAX_NORM_THRESHOLD, SAXVSMClusteringParams.SAX_NR_STRATEGY);
+    params.validate(Params.shortestSeries(train));
 
     Map<String, Map<String, Double>> tfidf = SAXVSMClustering.seriesTfidf(train, params);
     Map<String, String> labels = SAXVSMClustering.seriesLabels(train);

@@ -1,6 +1,9 @@
 package net.seninp.jmotif.text;
 
+import java.util.List;
+import java.util.Map;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
+import net.seninp.jmotif.sax.alphabet.NormalAlphabet;
 
 /**
  * Parameters for sax-vsm transform.
@@ -86,6 +89,49 @@ public class Params {
 
   public void setNrStrategy(NumerosityReductionStrategy nrStrategy) {
     this.nrStartegy = nrStrategy;
+  }
+
+  /**
+   * Checks the SAX parameters against the series they will discretize, so that every entry point
+   * rejects the same bad input with the same message.
+   * 
+   * @param seriesLength the length of the shortest series.
+   * @throws IllegalArgumentException naming the first bad value.
+   */
+  public void validate(int seriesLength) {
+    if (windowSize < 2 || windowSize > seriesLength) {
+      throw new IllegalArgumentException("SAX window size " + windowSize
+          + " must be between 2 and the series length, " + seriesLength);
+    }
+    if (paaSize < 1 || paaSize > windowSize) {
+      throw new IllegalArgumentException(
+          "SAX PAA size " + paaSize + " must be between 1 and the window size, " + windowSize);
+    }
+    int maxAlphabet = new NormalAlphabet().getMaxSize();
+    if (alphabetSize < 2 || alphabetSize > maxAlphabet) {
+      throw new IllegalArgumentException(
+          "SAX alphabet size " + alphabetSize + " must be between 2 and " + maxAlphabet);
+    }
+    if (!(nThreshold >= 0)) {
+      throw new IllegalArgumentException(
+          "SAX normalization threshold " + nThreshold + " must not be negative");
+    }
+  }
+
+  /**
+   * The length of the shortest series in a labeled data set.
+   * 
+   * @param data the series by class label.
+   * @return the shortest length, or Integer.MAX_VALUE for no series.
+   */
+  public static int shortestSeries(Map<String, List<double[]>> data) {
+    int res = Integer.MAX_VALUE;
+    for (List<double[]> series : data.values()) {
+      for (double[] s : series) {
+        res = Math.min(res, s.length);
+      }
+    }
+    return res;
   }
 
   public double getCvError() {

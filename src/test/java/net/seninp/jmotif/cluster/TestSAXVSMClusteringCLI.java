@@ -4,6 +4,9 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import org.junit.After;
 import org.junit.Test;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
@@ -68,5 +71,22 @@ public class TestSAXVSMClusteringCLI {
   @Test
   public void usageExitWhenNoArgs() {
     assertEquals(-10, SAXVSMClusteringCLI.run(new String[0]));
+  }
+
+  @Test
+  public void windowLongerThanSeriesIsRejected() {
+    PrintStream err = System.err;
+    ByteArrayOutputStream captured = new ByteArrayOutputStream();
+    System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+    try {
+      // CBF series have 128 points
+      assertEquals(-10, SAXVSMClusteringCLI
+          .run(new String[] { "-train", "src/resources/data/cbf/CBF_TRAIN", "-w", "129" }));
+    }
+    finally {
+      System.setErr(err);
+    }
+    assertEquals("Error: SAX window size 129 must be between 2 and the series length, 128",
+        captured.toString(StandardCharsets.UTF_8).trim());
   }
 }

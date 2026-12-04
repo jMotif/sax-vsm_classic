@@ -41,6 +41,9 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
   // the hold out sample size
   private int holdOutSampleSize;
 
+  // the length of the shortest training series
+  private final int seriesLength;
+
   private TextProcessor tp;
 
   // drives the hold-out order; only the fold composition depends on it
@@ -78,14 +81,20 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
    * Constructor with a given random source for the hold-out order.
    * 
    * @param data data to use.
-   * @param holdOutSampleSize the holdout sample size.
+   * @param holdOutSampleSize the holdout sample size, at least 1.
    * @param nThreshold the normalization threshod.
    * @param strategy the nr strategy.
    * @param rnd the random source that shuffles the series before they are split into folds.
+   * @throws IllegalArgumentException if holdOutSampleSize is below 1.
    */
   public SAXVSMCVErrorFunction(Map<String, List<double[]>> data, int holdOutSampleSize,
       double nThreshold, NumerosityReductionStrategy strategy, Random rnd) {
 
+    // with no series held out per fold, valueAt would never empty its stack
+    if (holdOutSampleSize < 1) {
+      throw new IllegalArgumentException(
+          "hold-out sample size " + holdOutSampleSize + " must be at least 1");
+    }
     this.tp = new TextProcessor();
     this.tsData = new HashMap<String, double[]>();
 
@@ -98,6 +107,7 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
       }
     }
 
+    this.seriesLength = Params.shortestSeries(data);
     this.holdOutSampleSize = holdOutSampleSize;
     this.nThreshold = nThreshold;
     this.numerosityReductionStrategy = strategy;
@@ -108,7 +118,9 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
    * Computes the value at point.
    * 
    * @param point the point to compute at.
-   * @return computed CV value.
+   * @return computed CV value; 1.0 for a PAA size above the window size.
+   * @throws IllegalArgumentException if another of the point's SAX parameters does not fit the
+   *         training series (see Params.validate).
    */
   public double valueAt(Point point) {
     return valueAt(point, false);
@@ -138,17 +150,18 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
     int alphabetSize = Long.valueOf(Math.round(coords[2])).intValue();
 
     // if we stepped above window length with PAA size - for some reason - return the max possible
-    // error value
+    // error value; the DiRect box may hold such points when the PAA range overlaps the window range
     if (paaSize > windowSize) {
       return 1.0d;
     }
 
+    Params params = new Params(windowSize, paaSize, alphabetSize, this.nThreshold,
+        this.numerosityReductionStrategy);
+    params.validate(this.seriesLength);
+
     // the whole thing begins here
     //
     try {
-
-      Params params = new Params(windowSize, paaSize, alphabetSize, this.nThreshold,
-          this.numerosityReductionStrategy);
 
       consoleLogger.debug(params.toString());
 

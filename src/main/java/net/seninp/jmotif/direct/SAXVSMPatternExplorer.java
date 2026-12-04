@@ -107,6 +107,14 @@ public class SAXVSMPatternExplorer {
     }
 
     Params params = new Params(WINDOW_SIZE, PAA_SIZE, ALPHABET_SIZE, 0.01, STRATEGY);
+    try {
+      params.validate(
+          Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
+    }
+    catch (IllegalArgumentException e) {
+      System.err.println("Error: " + e.getMessage());
+      System.exit(-10);
+    }
 
     List<WordBag> bags = tp.labeledSeries2WordBags(trainData, params);
 

@@ -80,6 +80,14 @@ public class SAXVSMClassifier {
     Params params = new Params(SAXVSMClassifierParams.SAX_WINDOW_SIZE,
         SAXVSMClassifierParams.SAX_PAA_SIZE, SAXVSMClassifierParams.SAX_ALPHABET_SIZE,
         SAXVSMClassifierParams.SAX_NORM_THRESHOLD, SAXVSMClassifierParams.SAX_NR_STRATEGY);
+    try {
+      params.validate(
+          Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
+    }
+    catch (IllegalArgumentException e) {
+      System.err.println("Error: " + e.getMessage());
+      System.exit(-10);
+    }
     SAXVSMEvaluator.Result result = SAXVSMEvaluator.evaluate(trainData, testData, params);
     System.out.println("classification results: "
         + toLogStr(params, result.getAccuracy(), result.getError()));

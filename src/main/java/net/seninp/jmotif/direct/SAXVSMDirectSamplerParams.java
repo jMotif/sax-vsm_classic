@@ -2,6 +2,7 @@ package net.seninp.jmotif.direct;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.seninp.jmotif.sax.alphabet.NormalAlphabet;
 import com.beust.jcommander.Parameter;
 
 /**
@@ -59,6 +60,10 @@ public class SAXVSMDirectSamplerParams {
   @Parameter(names = "--hold_out", description = "CV hold out number")
   public static int HOLD_OUT_NUM = 1;
 
+  @Parameter(names = "--seed", description = "seed of the random order that splits the training "
+      + "series into hold-out folds; drawn at random and printed when not given")
+  public static Long SEED;
+
   @Parameter(names = { "--iter", "-i" }, description = "max allowed iterations")
   public static int ITERATIONS_NUM = 1;
 
@@ -70,5 +75,49 @@ public class SAXVSMDirectSamplerParams {
       + "sampled parameter point whose CV error is within K/n of the minimum (n training series), "
       + "summing their class cosines; off when negative")
   public static int ENSEMBLE_STEPS = -1;
+
+  /**
+   * Checks the search box and the hold-out size. A PAA range that reaches above the window range
+   * is allowed: the CV error function gives such points the error 1.0.
+   * 
+   * @param seriesLength the length of the shortest series.
+   * @throws IllegalArgumentException naming the first bad option.
+   */
+  static void validate(int seriesLength) {
+    range("window size", "-wmin", SAX_WINDOW_SIZE_MIN, "-wmax", SAX_WINDOW_SIZE_MAX, 2,
+        seriesLength, "the series length, " + seriesLength);
+    range("PAA size", "-pmin", SAX_PAA_SIZE_MIN, "-pmax", SAX_PAA_SIZE_MAX, 1,
+        Integer.MAX_VALUE, "");
+    if (SAX_PAA_SIZE_MIN > SAX_WINDOW_SIZE_MAX) {
+      throw new IllegalArgumentException("-pmin " + SAX_PAA_SIZE_MIN + " must not exceed -wmax "
+          + SAX_WINDOW_SIZE_MAX + ": the PAA size cannot exceed the window size");
+    }
+    int maxAlphabet = new NormalAlphabet().getMaxSize();
+    range("alphabet size", "-amin", SAX_ALPHABET_SIZE_MIN, "-amax", SAX_ALPHABET_SIZE_MAX, 2,
+        maxAlphabet, String.valueOf(maxAlphabet));
+    if (!(SAX_NORM_THRESHOLD >= 0)) {
+      throw new IllegalArgumentException(
+          "--threshold " + SAX_NORM_THRESHOLD + " must not be negative");
+    }
+    if (HOLD_OUT_NUM < 1) {
+      throw new IllegalArgumentException("--hold_out " + HOLD_OUT_NUM + " must be at least 1");
+    }
+  }
+
+  private static void range(String what, String minName, int min, String maxName, int max,
+      int lowest, int highest, String highestText) {
+    if (min < lowest) {
+      throw new IllegalArgumentException(
+          minName + " " + min + ": the " + what + " must be at least " + lowest);
+    }
+    if (max > highest) {
+      throw new IllegalArgumentException(
+          maxName + " " + max + ": the " + what + " must be at most " + highestText);
+    }
+    if (min > max) {
+      throw new IllegalArgumentException(
+          minName + " " + min + " must not exceed " + maxName + " " + max);
+    }
+  }
 
 }
