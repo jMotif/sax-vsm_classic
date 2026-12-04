@@ -25,6 +25,10 @@ master cannot be mistaken for the released jar.
   `-i 10`, classifies the test split, and writes the README block, with the CV error next to
   each test error. The table published with the paper moves to an "Archival table (pre-2.0.0)"
   section: it used older archive versions and code, and no script regenerated it.
+- **Why some data sets lost ground against the archival table.** `scripts/GridOracle.java`
+  scores a parameter grid against the test split. On Lightning2, SonyAIBORobotSurface1,
+  Symbols and Beef, some parameters beat the archival error, but the lowest-CV parameters do
+  not. sax-vsm 1.1.0 does no better on the same data. The README says so.
 
 ### Added
 - `SAXVSMCVErrorFunction(data, holdOut, threshold, strategy, Random)`: the random source that

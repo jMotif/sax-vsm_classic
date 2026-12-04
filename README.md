@@ -297,10 +297,16 @@ points) ran for all of it.
 
 The *CV error* column is the training-set error the search ended at. A low CV error next to
 a high test error, as on Lightning2, SonyAIBORobotSurface1 and Symbols, means the parameters
-fit a small training set (20–60 series) better than they generalize. A high CV error, as on
-Beef, can also mean the search stopped early. With `-i 3`, as in the Gun_Point example above,
-the search on CBF stopped at CV error 0.33 and test error 0.55; with `-i 10` it reaches
-0.00 and 0.0089.
+fit a small training set (20–60 series) better than they generalize. A grid of about 4,000
+parameter points (`scripts/GridOracle.java`), scored against the test split that the method
+itself never sees, shows this on Lightning2, SonyAIBORobotSurface1, Symbols and Beef. Each
+has points with a lower test error than the archival table (best 0.115, 0.170, 0.067 and
+0.067), but the points with the lowest CV error test at 0.26–0.28, 0.43, 0.10–0.35 and
+0.33–0.53. sax-vsm 1.1.0, run with the same settings on the same data, does no better
+(0.295, 0.406, 0.160 and 0.400), so the gap comes from parameter selection on small training
+sets, not from the 2.0.0 changes. A high CV error, as on Beef, can also mean the search
+stopped early. With `-i 3`, as in the Gun_Point example above, the search on CBF stopped at
+CV error 0.33 and test error 0.55; with `-i 10` it reaches 0.00 and 0.0089.
 
 Against the archival table below, the SAX-VSM error is lower on 15 data sets, within 0.005
 on 12 and higher on 22. It is higher by more than 0.05 on Haptics, Lightning2,
