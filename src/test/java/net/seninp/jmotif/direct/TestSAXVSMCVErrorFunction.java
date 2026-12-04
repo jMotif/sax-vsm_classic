@@ -1,0 +1,78 @@
+package net.seninp.jmotif.direct;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import org.junit.Test;
+import net.seninp.jmotif.sax.NumerosityReductionStrategy;
+import net.seninp.util.UCRUtils;
+
+/**
+ * The incremental CV error equals the reference computation, which rebuilds the TF-IDF vectors for
+ * every fold.
+ */
+public class TestSAXVSMCVErrorFunction {
+
+  private static final String[] DATA = { "src/resources/data/cbf/CBF_TRAIN",
+      "src/resources/data/Gun_Point/Gun_Point_TRAIN" };
+
+  @Test
+  public void testIncrementalEqualsReference() throws Exception {
+    Random points = new Random(20261204L);
+    int compared = 0;
+    for (String file : DATA) {
+      Map<String, List<double[]>> data = UCRUtils.readUCRData(file);
+      int length = data.values().iterator().next().get(0).length;
+      for (NumerosityReductionStrategy strategy : NumerosityReductionStrategy.values()) {
+        for (int holdOut : new int[] { 1, 3 }) {
+          for (int i = 0; i < 12; i++) {
+            int w = 10 + points.nextInt(length - 10);
+            int p = 2 + points.nextInt(Math.min(w, 20) - 1);
+            int a = 2 + points.nextInt(17);
+            Point point = Point.at(w, p, a);
+            long seed = points.nextLong();
+            SAXVSMCVErrorFunction incremental = new SAXVSMCVErrorFunction(data, holdOut, 0.01,
+                strategy, new Random(seed));
+            SAXVSMCVErrorFunction reference = new SAXVSMCVErrorFunction(data, holdOut, 0.01,
+                strategy, new Random(seed));
+            double expected = reference.valueAt(point, true);
+            double actual = incremental.valueAt(point, false);
+            assertEquals(file + " " + strategy + " hold out " + holdOut + " at " + point,
+                Double.doubleToLongBits(expected), Double.doubleToLongBits(actual));
+            compared++;
+          }
+        }
+      }
+    }
+    assertEquals(2 * 3 * 2 * 12, compared);
+  }
+
+  @Test
+  public void testConformancePoints() throws Exception {
+    // the README operating points: CBF w60 p8 a6, Gun_Point w33 p17 a15
+    Object[][] cases = { { DATA[0], 60, 8, 6 }, { DATA[1], 33, 17, 15 } };
+    for (Object[] c : cases) {
+      Map<String, List<double[]>> data = UCRUtils.readUCRData((String) c[0]);
+      for (NumerosityReductionStrategy strategy : NumerosityReductionStrategy.values()) {
+        Point point = Point.at((Integer) c[1], (Integer) c[2], (Integer) c[3]);
+        SAXVSMCVErrorFunction f = new SAXVSMCVErrorFunction(data, 1, 0.01, strategy);
+        double actual = f.valueAt(point);
+        double expected = new SAXVSMCVErrorFunction(data, 1, 0.01, strategy).valueAt(point, true);
+        assertEquals(c[0] + " " + strategy, Double.doubleToLongBits(expected),
+            Double.doubleToLongBits(actual));
+        assertTrue("near ties should be rare", f.fullFolds <= data.values().stream()
+            .mapToInt(List::size).sum() / 10);
+      }
+    }
+  }
+
+  @Test
+  public void testPaaAboveWindow() {
+    SAXVSMCVErrorFunction f = new SAXVSMCVErrorFunction(
+        Map.of("1", List.of(new double[] { 1, 2, 3, 4 })), 1, 0.01,
+        NumerosityReductionStrategy.EXACT);
+    assertEquals(1.0, f.valueAt(Point.at(3, 4, 3)), 0.0);
+  }
+}

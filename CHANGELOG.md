@@ -9,6 +9,20 @@ Dates are those of the release tags.
 Master builds as `2.1.3-SNAPSHOT` until the next release, so a local `mvn install` of
 master cannot be mistaken for the released jar.
 
+### Performance
+- **Cross-validation in the DiRect sampler is 4–280× faster, with identical CV errors** (#20).
+  For each fold, `SAXVSMCVErrorFunction` used to copy every class bag and rebuild the TF-IDF
+  vectors over the whole vocabulary. It now builds the class counts once per parameter point and
+  updates only the words of the held-out series. The dot products are the same sums in the same
+  order; the class norms are updated from the full-set norms. A fold whose top two classes are
+  within 1e-8 is classified again with the full computation, so the CV error equals the old one
+  bit for bit. One CV evaluation on FordA (3,601 training series) went from 281 s to 1.2 s, and a
+  full `-i 10` sampler run on OSULeaf from 595 s to 15 s with the same output.
+
+### Added
+- `SAXVSMCVErrorFunction(data, holdOut, threshold, strategy, Random)`: the random source that
+  orders the series into folds, for reproducible `--hold_out` > 1 runs.
+
 ### Fixed
 - **DiRect sampler usage text:** `--break`/`-b` was described as "max allowed iterations", a copy
   of `--iter`. It now describes the halt threshold.
