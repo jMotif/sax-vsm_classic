@@ -1,6 +1,7 @@
 package net.seninp.jmotif.direct;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import java.util.List;
 import java.util.Map;
@@ -65,6 +66,31 @@ public class TestSAXVSMCVErrorFunction {
         assertTrue("near ties should be rare", f.fullFolds <= data.values().stream()
             .mapToInt(List::size).sum() / 10);
       }
+    }
+  }
+
+  @Test
+  public void testHoldOutBelowOneIsRejected() throws Exception {
+    Map<String, List<double[]>> data = UCRUtils.readUCRData(DATA[1]);
+    for (int holdOut : new int[] { 0, -1 }) {
+      // valueAt used to loop forever: no series left the stack
+      IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+          () -> new SAXVSMCVErrorFunction(data, holdOut, 0.01, NumerosityReductionStrategy.EXACT,
+              new Random(1)));
+      assertTrue(e.getMessage(), e.getMessage().contains("hold-out sample size " + holdOut));
+    }
+  }
+
+  @Test
+  public void testInvalidPointIsRejected() throws Exception {
+    // Gun_Point series have 150 points
+    Map<String, List<double[]>> data = UCRUtils.readUCRData(DATA[1]);
+    SAXVSMCVErrorFunction f = new SAXVSMCVErrorFunction(data, 1, 0.01,
+        NumerosityReductionStrategy.EXACT);
+    // the alphabet case used to return Double.MAX_VALUE, the window case an error of 1.0
+    for (Point p : new Point[] { Point.at(30, 4, 21), Point.at(30, 4, 1), Point.at(151, 4, 3),
+        Point.at(30, 0, 3) }) {
+      assertThrows(p.toString(), IllegalArgumentException.class, () -> f.valueAt(p));
     }
   }
 

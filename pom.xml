@@ -35,6 +35,9 @@
       <artifactId>logback-classic</artifactId>
       <version>1.6.8</version>
       <scope>runtime</scope>
+      <!-- For the command-line tools and the fat jar only: projects that depend on sax-vsm
+           choose their own SLF4J provider. -->
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>junit</groupId>

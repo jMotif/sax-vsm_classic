@@ -12,6 +12,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
+import java.util.Random;
+import net.seninp.jmotif.SAXVSMEvaluator;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
 import net.seninp.jmotif.sax.SAXProcessor;
 import net.seninp.jmotif.text.Params;
@@ -98,6 +100,9 @@ public class SAXVSMDirectSampler {
   // the vote members of the last sample() call, when --ensemble is on
   private static List<Params> ensembleMembers = new ArrayList<Params>();
 
+  // seeds the hold-out order of every strategy's CV function
+  private static long cvSeed;
+
   public static void main(String[] args) throws Exception {
 
     try {
@@ -111,6 +116,8 @@ public class SAXVSMDirectSampler {
       }
       
       jct.parse(args);
+      cvSeed = null == SAXVSMDirectSamplerParams.SEED ? new Random().nextLong()
+          : SAXVSMDirectSamplerParams.SEED;
 
       StringBuffer sb = new StringBuffer(1024);
       sb.append("SAX-VSM DiRect Sampler").append(CR);
@@ -131,6 +138,7 @@ public class SAXVSMDirectSampler {
           .append(SAXVSMDirectSamplerParams.SAX_NORM_THRESHOLD).append(CR);
 
       sb.append("  CV hold out: ").append(SAXVSMDirectSamplerParams.HOLD_OUT_NUM).append(CR);
+      sb.append("  CV seed: ").append(cvSeed).append(CR);
       sb.append("  max Iterations: ").append(SAXVSMDirectSamplerParams.ITERATIONS_NUM).append(CR);
 
       sb.append("  Iteration halt threshold: ")
@@ -158,6 +166,14 @@ public class SAXVSMDirectSampler {
     }
     catch (Exception e) {
       System.err.println("There was an error...." + StackTrace.toString(e));
+      System.exit(-10);
+    }
+    try {
+      SAXVSMDirectSamplerParams.validate(
+          Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
+    }
+    catch (IllegalArgumentException e) {
+      System.err.println("Error: " + e.getMessage());
       System.exit(-10);
     }
 
@@ -203,24 +219,9 @@ public class SAXVSMDirectSampler {
   }
 
   private static void classify(Params params) throws Exception {
-    // making training bags collection
-    List<WordBag> bags = tp.labeledSeries2WordBags(trainData, params);
-    // getting TFIDF done
-    HashMap<String, HashMap<String, Double>> tfidf = tp.computeTFIDF(bags);
-    // classifying
-    int testSampleSize = 0;
-    int positiveTestCounter = 0;
-    for (String label : tfidf.keySet()) {
-      List<double[]> testD = testData.get(label);
-      for (double[] series : testD) {
-        positiveTestCounter = positiveTestCounter + tp.classify(label, series, tfidf, params);
-        testSampleSize++;
-      }
-    }
-
-    // accuracy and error
-    double accuracy = (double) positiveTestCounter / (double) testSampleSize;
-    double error = 1.0d - accuracy;
+    SAXVSMEvaluator.Result result = SAXVSMEvaluator.evaluate(trainData, testData, params);
+    double accuracy = result.getAccuracy();
+    double error = result.getError();
 
     // report results
     consoleLogger.info("classification results: " + toLogStr(params, accuracy, error));
@@ -272,28 +273,30 @@ public class SAXVSMDirectSampler {
    * similarities over all members. A series whose sums are all zero counts as misclassified. A
    * tie between non-zero sums goes to the first tied label in sorted order; TextProcessor.classify
    * instead counts a series as misclassified when all its cosines are equal, so a one-member vote
-   * can differ from the single classifier on ties. Test series whose label does not occur in the
-   * training data are skipped, as in classify().
+   * can differ from the single classifier on ties. A test series whose label does not occur in
+   * the training data counts as misclassified: the vote can only pick a training label.
    * 
    * @param train the training data.
    * @param test the test data.
    * @param members the parameter points that vote.
    * @return the test error.
+   * @throws IllegalArgumentException if either data set holds no series.
    * @throws Exception if SAX fails.
    */
   static double ensembleError(Map<String, List<double[]>> train,
       Map<String, List<double[]>> test, List<Params> members) throws Exception {
+    SAXVSMEvaluator.requireSeries(train, "training");
+    SAXVSMEvaluator.requireSeries(test, "test");
     List<String> labels = new ArrayList<String>(train.keySet());
     Collections.sort(labels);
+    List<String> testLabels = new ArrayList<String>(test.keySet());
+    Collections.sort(testLabels);
     List<String> truth = new ArrayList<String>();
     List<double[]> series = new ArrayList<double[]>();
-    for (String label : labels) {
-      List<double[]> testD = test.get(label);
-      if (null != testD) {
-        for (double[] s : testD) {
-          truth.add(label);
-          series.add(s);
-        }
+    for (String label : testLabels) {
+      for (double[] s : test.get(label)) {
+        truth.add(label);
+        series.add(s);
       }
     }
     double[][] sums = new double[series.size()][labels.size()];
@@ -319,7 +322,7 @@ public class SAXVSMDirectSampler {
         wrong++;
       }
     }
-    return series.isEmpty() ? 0.0d : (double) wrong / series.size();
+    return (double) wrong / series.size();
   }
 
   private static Params sample(NumerosityReductionStrategy strategy) {
@@ -327,7 +330,7 @@ public class SAXVSMDirectSampler {
     // instantiate the target function
     //
     function = new SAXVSMCVErrorFunction(trainData, SAXVSMDirectSamplerParams.HOLD_OUT_NUM,
-        SAXVSMDirectSamplerParams.SAX_NORM_THRESHOLD, strategy);
+        SAXVSMDirectSamplerParams.SAX_NORM_THRESHOLD, strategy, new Random(cvSeed));
 
     // the whole bunch of inits
     //

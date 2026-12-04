@@ -47,7 +47,16 @@ public final class SAXVSMClusteringCLI {
         return -10;
       }
       jct.parse(args);
-      Result result = execute();
+      Map<String, List<double[]>> train = readTrain();
+      Params params = cliParams();
+      try {
+        params.validate(Params.shortestSeries(train));
+      }
+      catch (IllegalArgumentException e) {
+        System.err.println("Error: " + e.getMessage());
+        return -10;
+      }
+      Result result = cluster(train, params);
       System.out.println(result.summaryLine);
       for (String line : result.clusterLines) {
         System.out.println(line);
@@ -64,17 +73,30 @@ public final class SAXVSMClusteringCLI {
   }
 
   static Result execute() throws SAXException, IOException {
+    Map<String, List<double[]>> train = readTrain();
+    Params params = cliParams();
+    params.validate(Params.shortestSeries(train));
+    return cluster(train, params);
+  }
+
+  private static Map<String, List<double[]>> readTrain() throws IOException {
     Map<String, List<double[]>> train = UCRUtils.readUCRData(SAXVSMClusteringParams.TRAIN_FILE);
     LOGGER.info("trainData classes: " + train.size() + ", series length: "
         + train.entrySet().iterator().next().getValue().get(0).length);
     for (Entry<String, List<double[]>> e : train.entrySet()) {
       LOGGER.info(" training class: " + e.getKey() + " series: " + e.getValue().size());
     }
+    return train;
+  }
 
-    Params params = new Params(SAXVSMClusteringParams.SAX_WINDOW_SIZE,
+  private static Params cliParams() {
+    return new Params(SAXVSMClusteringParams.SAX_WINDOW_SIZE,
         SAXVSMClusteringParams.SAX_PAA_SIZE, SAXVSMClusteringParams.SAX_ALPHABET_SIZE,
         SAXVSMClusteringParams.SAX_NORM_THRESHOLD, SAXVSMClusteringParams.SAX_NR_STRATEGY);
+  }
 
+  private static Result cluster(Map<String, List<double[]>> train, Params params)
+      throws SAXException, IOException {
     Map<String, Map<String, Double>> tfidf = SAXVSMClustering.seriesTfidf(train, params);
     Map<String, String> labels = SAXVSMClustering.seriesLabels(train);
 
