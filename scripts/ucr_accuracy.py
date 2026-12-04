@@ -13,12 +13,17 @@ search then ended at CV error 0.33 and test error 0.55, against 0.00 at the READ
 Euclidean and DTW 1NN errors come from the archive's ``DataSummary.csv`` ("ED (w=0)" and
 "DTW (learned_w)").
 
+``--ensemble K`` passes the sampler's option of the same name: the test set is also classified by
+a vote of every sampled point whose CV error is within K/n of the minimum (n training series),
+for the strategy the table reports. The table then gets a "SAX-VSM vote" column.
+
 Usage, from the repo root after ``mvn -Psingle -DskipTests package``::
 
     python3 scripts/ucr_accuracy.py --ucr-dir ~/data/ucr/UCRArchive_2018 --jobs 24
     python3 scripts/ucr_accuracy.py --ucr-dir ... --update-readme   # rewrite the README block
 
-Raw results go to ``ucr_accuracy.csv`` (``--out``). ``--update-readme`` replaces the block
+Raw results go to ``ucr_accuracy.csv`` (``--out``), and the code version, Java and CPU of the run to
+``ucr_accuracy.env`` beside it, which ``--from-csv`` reads back. ``--update-readme`` replaces the block
 between ``<!-- ucr-accuracy:start -->`` and ``<!-- ucr-accuracy:end -->`` in README.md.
 """
 
@@ -55,6 +60,9 @@ DATASETS = [
 ]  # fmt: skip
 
 RESULT = re.compile(r"^#.*?, ([0-9.]+), (EXACT|NONE|MINDIST), (\d+), (\d+), (\d+), ([0-9.]+)$")
+VOTE = re.compile(
+    r"^##ensemble .*?, ([0-9.]+), (EXACT|NONE|MINDIST), \d+, \d+, \d+, [0-9.]+, (\d+)$"
+)
 
 
 def shape(path: Path) -> tuple[int, int]:
@@ -81,6 +89,8 @@ def run_one(name: str, args) -> dict:
         "-wmin", "10", "-wmax", str(length), "-pmin", "5", "-pmax", str(pmax),
         "-amin", "2", "-amax", "18", "--hold_out", "1", "-i", str(args.iterations),
     ]  # fmt: skip
+    if args.ensemble is not None:
+        cmd += ["--ensemble", str(args.ensemble)]
     row = {"dataset": name, "train": n_train, "test": n_test, "length": length}
     t0 = time.time()
     try:
@@ -92,8 +102,12 @@ def run_one(name: str, args) -> dict:
     except subprocess.CalledProcessError as e:
         return {**row, "status": f"exit {e.returncode}", "seconds": round(time.time() - t0)}
     row["seconds"] = round(time.time() - t0)
-    found = {}
+    found, votes = {}, {}
     for line in out.splitlines():
+        v = VOTE.match(line.strip())
+        if v:
+            votes[v.group(2)] = (float(v.group(1)), int(v.group(3)))
+            continue
         m = RESULT.match(line.strip())
         if m:
             err, strat, w, p, a, cv = m.groups()
@@ -104,6 +118,8 @@ def run_one(name: str, args) -> dict:
         row[f"{s}_cv"], row[f"{s}_error"], row[f"{s}_params"] = cv, err, f"{w} {p} {a}"
     best = min(found, key=lambda s: (found[s][0], TIE_ORDER.index(s)))
     cv, err, w, p, a = found[best]
+    if best in votes:
+        row["vote_error"], row["vote_members"] = votes[best]
     return {**row, "status": "ok", "strategy": best, "cv": cv, "error": err,
             "window": w, "paa": p, "alphabet": a}  # fmt: skip
 
@@ -111,10 +127,10 @@ def run_one(name: str, args) -> dict:
 def parse_row(r: dict) -> dict:
     """A CSV row back into run_one's types."""
     out: dict = dict(r)
-    for k in ("train", "test", "length", "seconds", "window", "paa", "alphabet"):
+    for k in ("train", "test", "length", "seconds", "window", "paa", "alphabet", "vote_members"):
         if r.get(k):
             out[k] = int(float(r[k]))
-    for k in ("cv", "error"):
+    for k in ("cv", "error", "vote_error"):
         if r.get(k):
             out[k] = float(r[k])
     return out
@@ -122,26 +138,35 @@ def parse_row(r: dict) -> dict:
 
 def table(rows: list[dict], info: dict[str, dict[str, str]], command: str, env: str) -> str:
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    vote = any("vote_error" in r for r in rows)
     out = [
         f"_Generated {stamp} by `{command}` ({env})._",
         "",
         (
             "| Dataset | Classes | Length | Train / test | Euclidean 1NN | DTW 1NN | SAX-VSM |"
-            " SAX-VSM CV error | SAX-VSM parameters (strategy, window, PAA, alphabet) |"
+            + (" SAX-VSM vote |" if vote else "")
+            + " SAX-VSM CV error | SAX-VSM parameters (strategy, window, PAA, alphabet) |"
         ),
-        "|---|:---:|---:|---:|---:|---:|---:|---:|---|",
+        "|---|:---:|---:|---:|---:|---:|---:|" + ("---:|" if vote else "") + "---:|---|",
     ]
     for r in sorted(rows, key=lambda r: r["dataset"].lower()):
         s = info.get(r["dataset"], {})
         ed, dtw = float(s["ED (w=0)"]), float(s["DTW (learned_w)"].split()[0])
         if r["status"] != "ok":
-            cells = [f"{ed:.4f}", f"{dtw:.4f}", r["status"], "—"]
+            cells = [f"{ed:.4f}", f"{dtw:.4f}", r["status"]] + (["—"] if vote else []) + ["—"]
             params = "—"
         else:
             # DataSummary gives 4 decimals, so compare at 4 decimals: 0.33333 ties 0.3333
             vals = [round(ed, 4), round(dtw, 4), round(r["error"], 4)]
             best = min(vals)
             cells = [f"**{v:.4f}**" if v == best else f"{v:.4f}" for v in vals]
+            if vote:
+                # the vote is bold when it is at or below both 1NN errors, as the summary counts it
+                if "vote_error" in r:
+                    v = round(r["vote_error"], 4)
+                    cells.append(f"**{v:.4f}**" if v <= min(vals[:2]) else f"{v:.4f}")
+                else:
+                    cells.append("—")
             cells.append(f"{r['cv']:.4f}")
             params = f"{r['strategy']}, {r['window']}, {r['paa']}, {r['alphabet']}"
         out.append(
@@ -149,12 +174,22 @@ def table(rows: list[dict], info: dict[str, dict[str, str]], command: str, env: 
             f"{r['train']} / {r['test']} | " + " | ".join(cells) + f" | {params} |"
         )
     ok = [r for r in rows if r["status"] == "ok"]
-    wins = sum(
-        round(r["error"], 4) <= min(float(info[r["dataset"]]["ED (w=0)"]),
-                                    float(info[r["dataset"]]["DTW (learned_w)"].split()[0]))
-        for r in ok
-    )  # fmt: skip
+
+    def nn(r: dict) -> float:
+        s = info[r["dataset"]]
+        return min(float(s["ED (w=0)"]), float(s["DTW (learned_w)"].split()[0]))
+
+    wins = sum(round(r["error"], 4) <= nn(r) for r in ok)
     out += ["", f"SAX-VSM has the lowest (or tied lowest) error on {wins} of {len(ok)} datasets."]
+    if vote:
+        voted = [r for r in ok if "vote_error" in r]
+        vwins = sum(round(r["vote_error"], 4) <= nn(r) for r in voted)
+        better = sum(round(r["vote_error"], 4) < round(r["error"], 4) for r in voted)
+        worse = sum(round(r["vote_error"], 4) > round(r["error"], 4) for r in voted)
+        out[-1] += (
+            f" With the vote it is lowest or tied lowest on {vwins}; the vote is lower than the"
+            f" single pick on {better} datasets and higher on {worse}."
+        )
     return "\n".join(out)
 
 
@@ -164,6 +199,24 @@ def update_readme(block: str) -> None:
     if len(pattern.findall(text)) != 1:
         raise SystemExit(f"README.md must contain exactly one {START} ... {END} block")
     README.write_text(pattern.sub(lambda _: f"{START}\n{block}\n{END}", text))
+
+
+def environment(args: argparse.Namespace) -> str:
+    version = re.search(r"<artifactId>sax-vsm</artifactId>\s*<version>([^<]+)", (ROOT / "pom.xml").read_text())
+    try:
+        sha = subprocess.run(["git", "-C", str(ROOT), "describe", "--always", "--dirty"],
+                             capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        sha = "unknown"
+    java = subprocess.run(["java", "-version"], capture_output=True, text=True, check=False).stderr.splitlines()[0]
+    cpu = platform.processor() or platform.machine()
+    for line in Path("/proc/cpuinfo").read_text().splitlines() if Path("/proc/cpuinfo").exists() else []:
+        if line.startswith("model name"):
+            cpu = line.split(":", 1)[1].strip()
+            break
+    return (f"sax-vsm {version.group(1) if version else '?'} ({sha}), {java}, {cpu}; "
+            f"UCR 2018, --hold_out 1, -i {args.iterations}"
+            + (f", --ensemble {args.ensemble}" if args.ensemble is not None else ""))  # fmt: skip
 
 
 def main() -> None:
@@ -178,6 +231,7 @@ def main() -> None:
     ap.add_argument("--timeout", type=int, default=6 * 3600, help="seconds per dataset")
     ap.add_argument("--out", type=Path, default=Path("ucr_accuracy.csv"))
     ap.add_argument("--update-readme", action="store_true")
+    ap.add_argument("--ensemble", type=int, help="also report the sampler's vote (--ensemble K)")
     ap.add_argument("--from-csv", type=Path, help="rebuild the table from an earlier run's CSV")
     args = ap.parse_args()
     args.ucr_dir = args.ucr_dir.expanduser()
@@ -215,21 +269,18 @@ def main() -> None:
             w.writeheader()
             w.writerows(sorted(rows, key=lambda r: r["dataset"].lower()))
 
-    version = re.search(r"<artifactId>sax-vsm</artifactId>\s*<version>([^<]+)", (ROOT / "pom.xml").read_text())
-    try:
-        sha = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
-                             capture_output=True, text=True, check=True).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        sha = "unknown"
-    java = subprocess.run(["java", "-version"], capture_output=True, text=True, check=False).stderr.splitlines()[0]
-    cpu = platform.processor() or platform.machine()
-    for line in Path("/proc/cpuinfo").read_text().splitlines() if Path("/proc/cpuinfo").exists() else []:
-        if line.startswith("model name"):
-            cpu = line.split(":", 1)[1].strip()
-            break
-    env = (f"sax-vsm {version.group(1) if version else '?'} ({sha}), {java}, {cpu}; "
-           f"UCR 2018, --hold_out 1, -i {args.iterations}")  # fmt: skip
+    # The environment of the run goes next to its CSV, so a table rebuilt later with --from-csv
+    # cites the code and machine that produced the numbers, not the ones that rebuilt the table.
+    if args.from_csv:
+        sidecar = args.from_csv.with_suffix(".env")
+        env = (sidecar.read_text().strip() if sidecar.exists()
+               else f"run environment not recorded; table rebuilt with {environment(args)}")  # fmt: skip
+    else:
+        env = environment(args)
+        args.out.with_suffix(".env").write_text(env + "\n")
     command = "python3 scripts/ucr_accuracy.py --ucr-dir <UCRArchive_2018>"
+    if args.ensemble is not None:
+        command += f" --ensemble {args.ensemble}"
     if args.from_csv:
         command += f" --from-csv {args.from_csv.name}"
     if args.update_readme:

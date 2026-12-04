@@ -100,7 +100,7 @@ reports `accuracy 1.00, error 0.00`.
 
 The first step of the algorithm, SAX discretization, needs three parameters: the sliding window size, the PAA size, and the alphabet size. Good values are hard to pick by hand, so we use the Dividing Rectangles (DiRect) optimization scheme to search for them.
 
-The DiRect sampler, `net.seninp.jmotif.direct.SAXVSMDirectSampler`, is the main class of the fat jar, so `java -jar` runs it. The options are `-wmin`/`-wmax` (default 10/100), `-pmin`/`-pmax` (default 3/10), `-amin`/`-amax` (default 3/5), `--threshold` (default 0.01), `--hold_out` (default 1), `-i`/`--iter` (default 1), and `-b`/`--break` (default 0.001). The series in Gun_Point have length 150, so the run below searches window sizes 10–150, PAA sizes 5–75, and alphabet sizes 2–18:
+The DiRect sampler, `net.seninp.jmotif.direct.SAXVSMDirectSampler`, is the main class of the fat jar, so `java -jar` runs it. The options are `-wmin`/`-wmax` (default 10/100), `-pmin`/`-pmax` (default 3/10), `-amin`/`-amax` (default 3/5), `--threshold` (default 0.01), `--hold_out` (default 1), `-i`/`--iter` (default 1), `-b`/`--break` (default 0.001), and `--ensemble K` (default off). With `--ensemble K` the sampler also classifies the test data by a vote of every sampled point whose CV error is within K/n of the minimum (n training series) and prints that result on a `##ensemble` line; see [Why the single CV pick misses on small training sets](#why-the-single-cv-pick-misses-on-small-training-sets). The series in Gun_Point have length 150, so the run below searches window sizes 10–150, PAA sizes 5–75, and alphabet sizes 2–18:
 
 	$ java -jar target/sax-vsm-2.1.2-jar-with-dependencies.jar \
 	  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
@@ -292,8 +292,11 @@ parameters with the lowest CV error (ties go to EXACT, then NONE, then MINDIST) 
 their error on the test split. The search covers windows from 10 to the series length, PAA
 sizes from 5 to min(L/2, 75) and alphabets from 2 to 18. The Euclidean and DTW 1NN errors
 come from the archive's `DataSummary.csv` (DTW with the learned warping window). The run took
-32 minutes on a Ryzen 9 5950X, six data sets at a time; HandOutlines (series of 2,709
-points) ran for all of it.
+under 40 minutes on a Ryzen 9 5950X, six data sets at a time (32 minutes without
+`--ensemble`); HandOutlines (series of 2,709 points) ran for most of it. Bold marks the lowest
+of the Euclidean, DTW and SAX-VSM errors; the *SAX-VSM vote* column, explained
+[below](#why-the-single-cv-pick-misses-on-small-training-sets), is bold when it is at or below
+both 1NN errors.
 
 The *CV error* column is the training-set error the search ended at. A low CV error next to
 a high test error, as on Lightning2, SonyAIBORobotSurface1 and Symbols, means the parameters
@@ -313,63 +316,82 @@ archive: ARSim, Cricket, Mallet, Passgraph and Shield. Others appear under their
 for example 50words as FiftyWords and Lighting2 as Lightning2.
 
 <!-- ucr-accuracy:start -->
-_Generated 2026-12-04 14:39 UTC by `python3 scripts/ucr_accuracy.py --ucr-dir <UCRArchive_2018> --from-csv ucr_accuracy.csv --update-readme` (sax-vsm 2.1.3-SNAPSHOT (c2b9b3b), openjdk version "21.0.13.1" 2026-11-17, AMD Ryzen 9 5950X 16-Core Processor; UCR 2018, --hold_out 1, -i 10)._
+_Generated 2026-12-04 17:44 UTC by `python3 scripts/ucr_accuracy.py --ucr-dir <UCRArchive_2018> --ensemble 3 --from-csv ucr_accuracy_vote.csv --update-readme` (sax-vsm 2.1.3-SNAPSHOT (sax-vsm-2.1.0-21-g3791108), openjdk version "21.0.13.1" 2026-11-17, AMD Ryzen 9 5950X 16-Core Processor; UCR 2018, --hold_out 1, -i 10, --ensemble 3)._
 
-| Dataset | Classes | Length | Train / test | Euclidean 1NN | DTW 1NN | SAX-VSM | SAX-VSM CV error | SAX-VSM parameters (strategy, window, PAA, alphabet) |
-|---|:---:|---:|---:|---:|---:|---:|---:|---|
-| Adiac | 37 | 176 | 390 / 391 | **0.3887** | 0.3913 | 0.4169 | 0.4205 | EXACT, 93, 30, 10 |
-| ArrowHead | 3 | 251 | 36 / 175 | **0.2000** | **0.2000** | 0.2514 | 0.1111 | EXACT, 41, 9, 4 |
-| Beef | 5 | 470 | 30 / 30 | **0.3333** | **0.3333** | **0.3333** | 0.4333 | NONE, 36, 17, 11 |
-| CBF | 3 | 128 | 30 / 900 | 0.1478 | **0.0044** | 0.0089 | 0.0000 | EXACT, 30, 8, 5 |
-| ChlorineConcentration | 3 | 166 | 467 / 3840 | 0.3500 | 0.3500 | **0.3404** | 0.3084 | MINDIST, 19, 17, 5 |
-| CinCECGTorso | 4 | 1639 | 40 / 1380 | 0.1029 | **0.0696** | 0.2928 | 0.1000 | NONE, 402, 32, 3 |
-| Coffee | 2 | 286 | 28 / 28 | **0.0000** | **0.0000** | **0.0000** | 0.0000 | EXACT, 25, 17, 10 |
-| CricketX | 12 | 300 | 390 / 390 | 0.4231 | **0.2282** | 0.3180 | 0.2487 | EXACT, 112, 9, 4 |
-| CricketY | 12 | 300 | 390 / 390 | 0.4333 | **0.2410** | 0.3410 | 0.2667 | NONE, 126, 8, 4 |
-| CricketZ | 12 | 300 | 390 / 390 | 0.4128 | **0.2538** | 0.3154 | 0.2513 | NONE, 123, 6, 5 |
-| DiatomSizeReduction | 4 | 345 | 16 / 306 | **0.0654** | **0.0654** | 0.0719 | 0.0625 | EXACT, 140, 17, 15 |
-| Earthquakes | 2 | 512 | 322 / 139 | 0.2878 | 0.2734 | **0.2518** | 0.1801 | EXACT, 94, 17, 3 |
-| ECG200 | 2 | 96 | 100 / 100 | **0.1200** | **0.1200** | 0.1600 | 0.1100 | NONE, 53, 7, 5 |
-| ECGFiveDays | 2 | 136 | 23 / 861 | 0.2033 | 0.2033 | **0.0046** | 0.0000 | EXACT, 73, 16, 5 |
-| ElectricDevices | 7 | 96 | 8926 / 7711 | 0.4492 | 0.3806 | **0.3476** | 0.2849 | EXACT, 24, 9, 15 |
-| FaceAll | 14 | 131 | 560 / 1690 | 0.2864 | **0.1917** | 0.2308 | 0.0375 | EXACT, 44, 8, 5 |
-| FaceFour | 4 | 350 | 24 / 88 | 0.2159 | 0.1136 | **0.0000** | 0.0000 | EXACT, 92, 9, 6 |
-| FacesUCR | 14 | 131 | 200 / 2050 | 0.2307 | 0.0878 | **0.0863** | 0.0850 | EXACT, 44, 8, 3 |
-| FiftyWords | 50 | 270 | 450 / 455 | 0.3692 | **0.2418** | 0.3758 | 0.3778 | EXACT, 179, 11, 3 |
-| Fish | 7 | 463 | 175 / 175 | 0.2171 | 0.1543 | **0.0114** | 0.0629 | EXACT, 86, 17, 12 |
-| FordA | 2 | 500 | 3601 / 1320 | 0.3348 | 0.3091 | **0.1689** | 0.1886 | EXACT, 146, 17, 3 |
-| FordB | 2 | 500 | 3636 / 810 | 0.3938 | 0.3926 | **0.3222** | 0.1130 | NONE, 37, 19, 3 |
-| GunPoint | 2 | 150 | 50 / 150 | 0.0867 | 0.0867 | **0.0267** | 0.0000 | EXACT, 33, 17, 10 |
-| HandOutlines | 2 | 2709 | 1000 / 370 | 0.1378 | 0.1378 | **0.0892** | 0.0950 | EXACT, 460, 35, 5 |
-| Haptics | 5 | 1092 | 155 / 308 | 0.6299 | **0.5877** | 0.6558 | 0.4774 | EXACT, 431, 24, 3 |
-| InlineSkate | 7 | 1882 | 100 / 550 | 0.6582 | 0.6127 | **0.6109** | 0.4600 | NONE, 946, 9, 14 |
-| ItalyPowerDemand | 2 | 24 | 67 / 1029 | **0.0447** | **0.0447** | 0.1088 | 0.0448 | EXACT, 19, 6, 5 |
-| Lightning2 | 2 | 637 | 60 / 61 | 0.2459 | **0.1311** | 0.3607 | 0.1500 | EXACT, 254, 17, 5 |
-| Lightning7 | 7 | 319 | 70 / 73 | 0.4247 | **0.2877** | 0.3562 | 0.2714 | EXACT, 96, 17, 3 |
-| Mallat | 8 | 1024 | 55 / 2345 | 0.0857 | 0.0857 | **0.0392** | 0.0364 | EXACT, 817, 9, 8 |
-| MedicalImages | 10 | 99 | 381 / 760 | 0.3158 | **0.2526** | 0.5158 | 0.4514 | NONE, 31, 12, 3 |
-| MoteStrain | 2 | 84 | 20 / 1252 | 0.1214 | 0.1342 | **0.1022** | 0.0000 | EXACT, 14, 11, 3 |
-| NonInvasiveFetalECGThorax1 | 42 | 750 | 1800 / 1965 | **0.1710** | 0.1893 | 0.2341 | 0.2367 | EXACT, 353, 16, 8 |
-| OliveOil | 4 | 570 | 30 / 30 | **0.1333** | **0.1333** | **0.1333** | 0.1000 | EXACT, 103, 40, 10 |
-| OSULeaf | 6 | 427 | 200 / 242 | 0.4793 | 0.3884 | **0.0868** | 0.0950 | NONE, 33, 17, 6 |
-| SonyAIBORobotSurface1 | 2 | 70 | 20 / 601 | **0.3045** | **0.3045** | 0.4243 | 0.1000 | EXACT, 13, 7, 5 |
-| SonyAIBORobotSurface2 | 2 | 65 | 27 / 953 | 0.1406 | 0.1406 | **0.1039** | 0.0000 | EXACT, 19, 7, 5 |
-| StarLightCurves | 3 | 1024 | 1000 / 8236 | 0.1512 | 0.0947 | **0.0854** | 0.0810 | EXACT, 179, 56, 5 |
-| SwedishLeaf | 15 | 128 | 500 / 625 | 0.2112 | **0.1536** | 0.2976 | 0.2880 | NONE, 47, 8, 10 |
-| Symbols | 6 | 398 | 25 / 995 | 0.1005 | **0.0623** | 0.1678 | 0.0400 | EXACT, 118, 17, 5 |
-| SyntheticControl | 6 | 60 | 300 / 300 | 0.1200 | **0.0167** | 0.0233 | 0.0067 | NONE, 37, 7, 5 |
-| Trace | 4 | 275 | 100 / 100 | 0.2400 | 0.0100 | **0.0000** | 0.0000 | EXACT, 143, 17, 10 |
-| TwoLeadECG | 2 | 82 | 23 / 1139 | 0.2529 | 0.1317 | **0.0035** | 0.0000 | EXACT, 14, 11, 5 |
-| TwoPatterns | 4 | 128 | 1000 / 4000 | 0.0932 | **0.0015** | 0.0063 | 0.0020 | EXACT, 113, 13, 3 |
-| UWaveGestureLibraryX | 8 | 315 | 896 / 3582 | 0.2607 | **0.2267** | 0.2951 | 0.2980 | EXACT, 230, 9, 5 |
-| UWaveGestureLibraryY | 8 | 315 | 896 / 3582 | 0.3384 | **0.3009** | 0.3772 | 0.3371 | EXACT, 275, 9, 3 |
-| UWaveGestureLibraryZ | 8 | 315 | 896 / 3582 | 0.3504 | **0.3222** | 0.3406 | 0.3404 | EXACT, 275, 6, 5 |
-| Wafer | 2 | 152 | 1000 / 6164 | **0.0045** | **0.0045** | 0.0073 | 0.0010 | EXACT, 81, 63, 5 |
-| WordSynonyms | 25 | 270 | 267 / 638 | 0.3824 | **0.2618** | 0.4639 | 0.3858 | EXACT, 179, 9, 3 |
-| Yoga | 2 | 426 | 300 / 3000 | 0.1697 | **0.1560** | 0.1637 | 0.1633 | EXACT, 79, 24, 8 |
+| Dataset | Classes | Length | Train / test | Euclidean 1NN | DTW 1NN | SAX-VSM | SAX-VSM vote | SAX-VSM CV error | SAX-VSM parameters (strategy, window, PAA, alphabet) |
+|---|:---:|---:|---:|---:|---:|---:|---:|---:|---|
+| Adiac | 37 | 176 | 390 / 391 | **0.3887** | 0.3913 | 0.4169 | 0.4092 | 0.4205 | EXACT, 93, 30, 10 |
+| ArrowHead | 3 | 251 | 36 / 175 | **0.2000** | **0.2000** | 0.2514 | 0.2114 | 0.1111 | EXACT, 41, 9, 4 |
+| Beef | 5 | 470 | 30 / 30 | **0.3333** | **0.3333** | **0.3333** | **0.3000** | 0.4333 | NONE, 36, 17, 11 |
+| CBF | 3 | 128 | 30 / 900 | 0.1478 | **0.0044** | 0.0089 | **0.0000** | 0.0000 | EXACT, 30, 8, 5 |
+| ChlorineConcentration | 3 | 166 | 467 / 3840 | 0.3500 | 0.3500 | **0.3404** | **0.3331** | 0.3084 | MINDIST, 19, 17, 5 |
+| CinCECGTorso | 4 | 1639 | 40 / 1380 | 0.1029 | **0.0696** | 0.2928 | 0.2449 | 0.1000 | NONE, 402, 32, 3 |
+| Coffee | 2 | 286 | 28 / 28 | **0.0000** | **0.0000** | **0.0000** | 0.0357 | 0.0000 | EXACT, 25, 17, 10 |
+| CricketX | 12 | 300 | 390 / 390 | 0.4231 | **0.2282** | 0.3180 | 0.3180 | 0.2487 | EXACT, 112, 9, 4 |
+| CricketY | 12 | 300 | 390 / 390 | 0.4333 | **0.2410** | 0.3410 | 0.3282 | 0.2667 | NONE, 126, 8, 4 |
+| CricketZ | 12 | 300 | 390 / 390 | 0.4128 | **0.2538** | 0.3154 | 0.2667 | 0.2513 | NONE, 123, 6, 5 |
+| DiatomSizeReduction | 4 | 345 | 16 / 306 | **0.0654** | **0.0654** | 0.0719 | 0.0817 | 0.0625 | EXACT, 140, 17, 15 |
+| Earthquakes | 2 | 512 | 322 / 139 | 0.2878 | 0.2734 | **0.2518** | **0.2518** | 0.1801 | EXACT, 94, 17, 3 |
+| ECG200 | 2 | 96 | 100 / 100 | **0.1200** | **0.1200** | 0.1600 | 0.1500 | 0.1100 | NONE, 53, 7, 5 |
+| ECGFiveDays | 2 | 136 | 23 / 861 | 0.2033 | 0.2033 | **0.0046** | **0.0012** | 0.0000 | EXACT, 73, 16, 5 |
+| ElectricDevices | 7 | 96 | 8926 / 7711 | 0.4492 | 0.3806 | **0.3476** | **0.3476** | 0.2849 | EXACT, 24, 9, 15 |
+| FaceAll | 14 | 131 | 560 / 1690 | 0.2864 | **0.1917** | 0.2308 | 0.2172 | 0.0375 | EXACT, 44, 8, 5 |
+| FaceFour | 4 | 350 | 24 / 88 | 0.2159 | 0.1136 | **0.0000** | **0.0000** | 0.0000 | EXACT, 92, 9, 6 |
+| FacesUCR | 14 | 131 | 200 / 2050 | 0.2307 | 0.0878 | **0.0863** | **0.0615** | 0.0850 | EXACT, 44, 8, 3 |
+| FiftyWords | 50 | 270 | 450 / 455 | 0.3692 | **0.2418** | 0.3758 | 0.3758 | 0.3778 | EXACT, 179, 11, 3 |
+| Fish | 7 | 463 | 175 / 175 | 0.2171 | 0.1543 | **0.0114** | **0.0286** | 0.0629 | EXACT, 86, 17, 12 |
+| FordA | 2 | 500 | 3601 / 1320 | 0.3348 | 0.3091 | **0.1689** | **0.1689** | 0.1886 | EXACT, 146, 17, 3 |
+| FordB | 2 | 500 | 3636 / 810 | 0.3938 | 0.3926 | **0.3222** | **0.3222** | 0.1130 | NONE, 37, 19, 3 |
+| GunPoint | 2 | 150 | 50 / 150 | 0.0867 | 0.0867 | **0.0267** | **0.0067** | 0.0000 | EXACT, 33, 17, 10 |
+| HandOutlines | 2 | 2709 | 1000 / 370 | 0.1378 | 0.1378 | **0.0892** | **0.0838** | 0.0950 | EXACT, 460, 35, 5 |
+| Haptics | 5 | 1092 | 155 / 308 | 0.6299 | **0.5877** | 0.6558 | 0.6364 | 0.4774 | EXACT, 431, 24, 3 |
+| InlineSkate | 7 | 1882 | 100 / 550 | 0.6582 | 0.6127 | **0.6109** | **0.5582** | 0.4600 | NONE, 946, 9, 14 |
+| ItalyPowerDemand | 2 | 24 | 67 / 1029 | **0.0447** | **0.0447** | 0.1088 | 0.0700 | 0.0448 | EXACT, 19, 6, 5 |
+| Lightning2 | 2 | 637 | 60 / 61 | 0.2459 | **0.1311** | 0.3607 | 0.3115 | 0.1500 | EXACT, 254, 17, 5 |
+| Lightning7 | 7 | 319 | 70 / 73 | 0.4247 | **0.2877** | 0.3562 | 0.3973 | 0.2714 | EXACT, 96, 17, 3 |
+| Mallat | 8 | 1024 | 55 / 2345 | 0.0857 | 0.0857 | **0.0392** | **0.0439** | 0.0364 | EXACT, 817, 9, 8 |
+| MedicalImages | 10 | 99 | 381 / 760 | 0.3158 | **0.2526** | 0.5158 | 0.5158 | 0.4514 | NONE, 31, 12, 3 |
+| MoteStrain | 2 | 84 | 20 / 1252 | 0.1214 | 0.1342 | **0.1022** | **0.0679** | 0.0000 | EXACT, 14, 11, 3 |
+| NonInvasiveFetalECGThorax1 | 42 | 750 | 1800 / 1965 | **0.1710** | 0.1893 | 0.2341 | 0.2326 | 0.2367 | EXACT, 353, 16, 8 |
+| OliveOil | 4 | 570 | 30 / 30 | **0.1333** | **0.1333** | **0.1333** | **0.1333** | 0.1000 | EXACT, 103, 40, 10 |
+| OSULeaf | 6 | 427 | 200 / 242 | 0.4793 | 0.3884 | **0.0868** | **0.0868** | 0.0950 | NONE, 33, 17, 6 |
+| SonyAIBORobotSurface1 | 2 | 70 | 20 / 601 | **0.3045** | **0.3045** | 0.4243 | 0.3744 | 0.1000 | EXACT, 13, 7, 5 |
+| SonyAIBORobotSurface2 | 2 | 65 | 27 / 953 | 0.1406 | 0.1406 | **0.1039** | **0.0693** | 0.0000 | EXACT, 19, 7, 5 |
+| StarLightCurves | 3 | 1024 | 1000 / 8236 | 0.1512 | 0.0947 | **0.0854** | **0.0783** | 0.0810 | EXACT, 179, 56, 5 |
+| SwedishLeaf | 15 | 128 | 500 / 625 | 0.2112 | **0.1536** | 0.2976 | 0.2976 | 0.2880 | NONE, 47, 8, 10 |
+| Symbols | 6 | 398 | 25 / 995 | 0.1005 | **0.0623** | 0.1678 | 0.0864 | 0.0400 | EXACT, 118, 17, 5 |
+| SyntheticControl | 6 | 60 | 300 / 300 | 0.1200 | **0.0167** | 0.0233 | **0.0100** | 0.0067 | NONE, 37, 7, 5 |
+| Trace | 4 | 275 | 100 / 100 | 0.2400 | 0.0100 | **0.0000** | **0.0000** | 0.0000 | EXACT, 143, 17, 10 |
+| TwoLeadECG | 2 | 82 | 23 / 1139 | 0.2529 | 0.1317 | **0.0035** | **0.0018** | 0.0000 | EXACT, 14, 11, 5 |
+| TwoPatterns | 4 | 128 | 1000 / 4000 | 0.0932 | **0.0015** | 0.0063 | 0.0037 | 0.0020 | EXACT, 113, 13, 3 |
+| UWaveGestureLibraryX | 8 | 315 | 896 / 3582 | 0.2607 | **0.2267** | 0.2951 | 0.2951 | 0.2980 | EXACT, 230, 9, 5 |
+| UWaveGestureLibraryY | 8 | 315 | 896 / 3582 | 0.3384 | **0.3009** | 0.3772 | 0.3607 | 0.3371 | EXACT, 275, 9, 3 |
+| UWaveGestureLibraryZ | 8 | 315 | 896 / 3582 | 0.3504 | **0.3222** | 0.3406 | 0.3375 | 0.3404 | EXACT, 275, 6, 5 |
+| Wafer | 2 | 152 | 1000 / 6164 | **0.0045** | **0.0045** | 0.0073 | **0.0023** | 0.0010 | EXACT, 81, 63, 5 |
+| WordSynonyms | 25 | 270 | 267 / 638 | 0.3824 | **0.2618** | 0.4639 | 0.4639 | 0.3858 | EXACT, 179, 9, 3 |
+| Yoga | 2 | 426 | 300 / 3000 | 0.1697 | **0.1560** | 0.1637 | **0.1540** | 0.1633 | EXACT, 79, 24, 8 |
 
-SAX-VSM has the lowest (or tied lowest) error on 22 of 50 datasets.
+SAX-VSM has the lowest (or tied lowest) error on 22 of 50 datasets. With the vote it is lowest or tied lowest on 25; the vote is lower than the single pick on 31 datasets and higher on 5.
 <!-- ucr-accuracy:end -->
+
+### Why the single CV pick misses on small training sets
+
+On 20–60 training series, leave-one-out CV error moves in steps of 1/n, and many parameter
+points tie at or near the minimum. On SonyAIBORobotSurface1, Symbols and Beef, the points with
+the lowest CV error test worse than the points just above them: DiRect finds the minimum, and
+the minimum is a lucky draw. sax-vsm 1.1.0 misses the archival errors on these data sets too,
+so the 2.0.0 changes do not explain the gap.
+
+The *SAX-VSM vote* column (`--ensemble 3`) classifies by the summed class cosines of every
+sampled point within 3/n of the minimum CV error. It is lower than the single pick on 31 of the
+50 data sets and higher on 5, and with it SAX-VSM is lowest or tied lowest on 25 instead of 22.
+K = 3 was chosen on six of the 50 data sets; on the other 44 the vote is lower on 25 and higher
+on 5. A vote cannot recover a pattern the training set lacks. In SonyAIBORobotSurface1 the word
+`bcdab` occurs in 21% of class-1 test series but in none of the 6 class-1 training series, so
+every voter reads it as evidence for class 2.
+
+[analysis/](analysis/README.md) holds the programs and the full write-up: a test-scored
+parameter grid, the patterns behind wrong calls, redrawn splits and the vote.
 
 ### Archival table (pre-2.0.0)
 

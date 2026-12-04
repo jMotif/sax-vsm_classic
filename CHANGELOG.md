@@ -27,10 +27,24 @@ master cannot be mistaken for the released jar.
   section: it used older archive versions and code, and no script regenerated it.
 
 ### Added
+- **`--ensemble K` in the DiRect sampler.** The sampler also classifies the test data by a vote
+  of every sampled point whose CV error is within K/n of the minimum (n training series): each
+  test series goes to the class with the largest sum of cosine similarities. It prints that
+  result on an extra `##ensemble` line, so existing parsers of the `#` lines are unaffected.
+  On small training sets the single minimum-CV point is often a lucky one; see
+  `analysis/README.md`. `scripts/ucr_accuracy.py --ensemble K` adds a "SAX-VSM vote" column to
+  the accuracy table: with K = 3 the vote is lower than the single pick on 31 of 50 data sets
+  and higher on 5.
+- **`analysis/`:** the programs and write-up behind the accuracy-gap analysis: a parameter grid
+  with CV error, test error and out-of-vocabulary rates, word patterns per class, split redraws,
+  and the grid vote.
 - `SAXVSMCVErrorFunction(data, holdOut, threshold, strategy, Random)`: the random source that
   orders the series into folds, for reproducible `--hold_out` > 1 runs.
 
 ### Fixed
+- **Accuracy-table provenance.** `ucr_accuracy.py --from-csv` stamped the table with the commit,
+  Java and CPU of the machine that rebuilt it, not of the run that produced the numbers. A run
+  now writes them to `<out>.env` beside its CSV, and `--from-csv` reads that file back.
 - **DiRect sampler usage text:** `--break`/`-b` was described as "max allowed iterations", a copy
   of `--iter`. It now describes the halt threshold.
 - **Fat jar logs INFO.** `sax-vsm-*-jar-with-dependencies.jar` had no Logback configuration,

@@ -95,6 +95,9 @@ public class SAXVSMDirectSampler {
 
   private static TextProcessor tp = new TextProcessor();
 
+  // the vote members of the last sample() call, when --ensemble is on
+  private static List<Params> ensembleMembers = new ArrayList<Params>();
+
   public static void main(String[] args) throws Exception {
 
     try {
@@ -132,6 +135,10 @@ public class SAXVSMDirectSampler {
 
       sb.append("  Iteration halt threshold: ")
           .append(SAXVSMDirectSamplerParams.ITERATIONS_BREAK_THRESHOLD).append(CR);
+      if (SAXVSMDirectSamplerParams.ENSEMBLE_STEPS >= 0) {
+        sb.append("  Ensemble: points within ").append(SAXVSMDirectSamplerParams.ENSEMBLE_STEPS)
+            .append("/n of the minimal CV error").append(CR);
+      }
       consoleLogger.info(sb.toString());
 
       trainData = UCRUtils.readUCRData(SAXVSMDirectSamplerParams.TRAIN_FILE);
@@ -167,19 +174,28 @@ public class SAXVSMDirectSampler {
     consoleLogger.info(
         "running sampling for " + NumerosityReductionStrategy.MINDIST.toString() + " strategy...");
     Params classicParams = sample(NumerosityReductionStrategy.MINDIST);
+    List<Params> classicMembers = ensembleMembers;
 
     consoleLogger.info(
         "running sampling for " + NumerosityReductionStrategy.EXACT.toString() + " strategy...");
     Params exactParams = sample(NumerosityReductionStrategy.EXACT);
+    List<Params> exactMembers = ensembleMembers;
 
     consoleLogger.info(
         "running sampling for " + NumerosityReductionStrategy.NONE.toString() + " strategy...");
     Params noredParams = sample(NumerosityReductionStrategy.NONE);
+    List<Params> noredMembers = ensembleMembers;
     long finish = System.currentTimeMillis();
 
     classify(classicParams);
     classify(exactParams);
     classify(noredParams);
+
+    if (SAXVSMDirectSamplerParams.ENSEMBLE_STEPS >= 0) {
+      classifyEnsemble(classicParams, classicMembers);
+      classifyEnsemble(exactParams, exactMembers);
+      classifyEnsemble(noredParams, noredMembers);
+    }
 
     consoleLogger
         .info("all done in # " + Long.valueOf(finish - start).toString()
@@ -210,6 +226,100 @@ public class SAXVSMDirectSampler {
     consoleLogger.info("classification results: " + toLogStr(params, accuracy, error));
     System.out.println(toParserString(params, accuracy, error));
 
+  }
+
+  /**
+   * The vote members: every distinct (window, PAA, alphabet) point with PAA at most the window
+   * whose CV error is within steps/n of the minimum, in the order they were sampled.
+   * 
+   * @param points the sampled points as {window, PAA, alphabet}.
+   * @param values their CV errors, in the same order.
+   * @param minimum the minimal CV error.
+   * @param steps K, the width of the band in units of 1/n.
+   * @param n the number of training series.
+   * @param strategy the numerosity reduction strategy of the members.
+   * @return the members.
+   */
+  static List<Params> nearMinimum(List<int[]> points, List<Double> values, double minimum,
+      int steps, int n, NumerosityReductionStrategy strategy) {
+    List<Params> members = new ArrayList<Params>();
+    double limit = minimum + steps / (double) n + 1e-9;
+    HashSet<String> seen = new HashSet<String>();
+    for (int i = 0; i < values.size(); i++) {
+      int[] p = points.get(i);
+      if (values.get(i) <= limit && p[1] <= p[0] && seen.add(Arrays.toString(p))) {
+        members.add(new Params(p[0], p[1], p[2], SAXVSMDirectSamplerParams.SAX_NORM_THRESHOLD,
+            strategy, values.get(i)));
+      }
+    }
+    return members;
+  }
+
+  /**
+   * Classifies the test data by a vote of the given parameter points and prints the result in the
+   * parser format, prefixed with "##ensemble" and followed by the number of members.
+   */
+  private static void classifyEnsemble(Params best, List<Params> members) throws Exception {
+    double error = ensembleError(trainData, testData, members);
+    consoleLogger.info("ensemble of " + members.size() + " points: "
+        + toLogStr(best, 1.0d - error, error));
+    System.out.println("##ensemble " + toParserString(best, 1.0d - error, error).substring(1)
+        + COMMA + members.size());
+  }
+
+  /**
+   * The test error of a vote: each test series goes to the class with the largest sum of cosine
+   * similarities over all members. A series whose sums are all zero counts as misclassified. A
+   * tie between non-zero sums goes to the first tied label in sorted order; TextProcessor.classify
+   * instead counts a series as misclassified when all its cosines are equal, so a one-member vote
+   * can differ from the single classifier on ties. Test series whose label does not occur in the
+   * training data are skipped, as in classify().
+   * 
+   * @param train the training data.
+   * @param test the test data.
+   * @param members the parameter points that vote.
+   * @return the test error.
+   * @throws Exception if SAX fails.
+   */
+  static double ensembleError(Map<String, List<double[]>> train,
+      Map<String, List<double[]>> test, List<Params> members) throws Exception {
+    List<String> labels = new ArrayList<String>(train.keySet());
+    Collections.sort(labels);
+    List<String> truth = new ArrayList<String>();
+    List<double[]> series = new ArrayList<double[]>();
+    for (String label : labels) {
+      List<double[]> testD = test.get(label);
+      if (null != testD) {
+        for (double[] s : testD) {
+          truth.add(label);
+          series.add(s);
+        }
+      }
+    }
+    double[][] sums = new double[series.size()][labels.size()];
+    for (Params member : members) {
+      HashMap<String, HashMap<String, Double>> tfidf = tp
+          .computeTFIDF(tp.labeledSeries2WordBags(train, member));
+      for (int i = 0; i < series.size(); i++) {
+        WordBag bag = tp.seriesToWordBag("test", series.get(i), member);
+        for (int k = 0; k < labels.size(); k++) {
+          sums[i][k] += tp.cosineSimilarity(bag, tfidf.get(labels.get(k)));
+        }
+      }
+    }
+    int wrong = 0;
+    for (int i = 0; i < series.size(); i++) {
+      int best = 0;
+      for (int k = 1; k < labels.size(); k++) {
+        if (sums[i][k] > sums[i][best]) {
+          best = k;
+        }
+      }
+      if (!(sums[i][best] > 0) || !labels.get(best).equals(truth.get(i))) {
+        wrong++;
+      }
+    }
+    return series.isEmpty() ? 0.0d : (double) wrong / series.size();
   }
 
   private static Params sample(NumerosityReductionStrategy strategy) {
@@ -352,6 +462,23 @@ public class SAXVSMDirectSampler {
 
     Params res = new Params(params[0], params[1], params[2],
         SAXVSMDirectSamplerParams.SAX_NORM_THRESHOLD, strategy, minimalValue);
+
+    // the vote: every distinct sampled point within ENSEMBLE_STEPS/n of the minimum
+    ensembleMembers = new ArrayList<Params>();
+    if (SAXVSMDirectSamplerParams.ENSEMBLE_STEPS >= 0) {
+      int n = 0;
+      for (List<double[]> l : trainData.values()) {
+        n += l.size();
+      }
+      List<int[]> points = new ArrayList<int[]>();
+      for (ValuePointColored c : coordinates) {
+        points.add(c.getPoint().toIntArray());
+      }
+      ensembleMembers = nearMinimum(points, functionValues, minimalValue,
+          SAXVSMDirectSamplerParams.ENSEMBLE_STEPS, n, strategy);
+      consoleLogger.info("ensemble: " + ensembleMembers.size() + " points within "
+          + SAXVSMDirectSamplerParams.ENSEMBLE_STEPS + "/" + n + " of " + fmt.format(minimalValue));
+    }
 
     consoleLogger.info(sb.append("will use ").append(res.toString()).toString());
     return res;

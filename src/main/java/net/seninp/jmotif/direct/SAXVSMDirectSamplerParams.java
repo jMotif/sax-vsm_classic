@@ -66,4 +66,9 @@ public class SAXVSMDirectSamplerParams {
       + "the CV error improves by less than this for three iterations in a row")
   public static double ITERATIONS_BREAK_THRESHOLD = 0.001;
 
+  @Parameter(names = "--ensemble", description = "also classify the test data by a vote of every "
+      + "sampled parameter point whose CV error is within K/n of the minimum (n training series), "
+      + "summing their class cosines; off when negative")
+  public static int ENSEMBLE_STEPS = -1;
+
 }
