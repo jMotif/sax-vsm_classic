@@ -10,6 +10,8 @@ Master builds as `2.1.3-SNAPSHOT` until the next release, so a local `mvn instal
 master cannot be mistaken for the released jar.
 
 ### Fixed
+- **DiRect sampler usage text:** `--break`/`-b` was described as "max allowed iterations", a copy
+  of `--iter`. It now describes the halt threshold.
 - **Fat jar logs INFO.** `sax-vsm-*-jar-with-dependencies.jar` had no Logback configuration,
   so Logback fell back to DEBUG: the DiRect sampler printed about 4,800 debug lines per run.
   The jar now carries an INFO configuration in the same console format
