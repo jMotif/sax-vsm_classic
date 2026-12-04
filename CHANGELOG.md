@@ -63,11 +63,11 @@ master cannot be mistaken for the released jar.
   ended `evaluate`, the sampler and `SAXVSMPatternExplorer` with a `NullPointerException`.
   Every test series now counts, and one whose class the training data lack is an error. The
   UCR table does not change: every UCR training set holds every test class.
-- **Empty data sets.** With no test series, `evaluate` returned accuracy 0 (error 1.0) and the
-  `--ensemble` vote error 0.0; with an empty training map the vote failed with an
-  `ArrayIndexOutOfBoundsException`. Both now throw `IllegalArgumentException` when either data
-  set holds no series. The command
-  lines never reached this case: an empty file already ended them while loading.
+- **Empty data sets.** An empty training set gave `evaluate` accuracy 0 and the `--ensemble`
+  vote error 0.0; an empty test set gave the vote error 0.0 and made `evaluate` throw a
+  `NullPointerException`. Both now throw `IllegalArgumentException` when either data set holds
+  no series. The command lines never reached this case: an empty file already ended them while
+  loading.
 - **`--hold_out` 0 or negative** made the first CV evaluation loop forever. The sampler now
   rejects it, and `SAXVSMCVErrorFunction` throws `IllegalArgumentException`.
 - **SAX parameter checks.** Nothing checked the window, PAA and alphabet sizes, and the same bad
