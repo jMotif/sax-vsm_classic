@@ -6,6 +6,9 @@ Dates are those of the release tags.
 
 ## [Unreleased]
 
+Master builds as `2.1.3-SNAPSHOT` until the next release, so a local `mvn install` of
+master cannot be mistaken for the released jar.
+
 ### Fixed
 - **Fat jar logs INFO.** `sax-vsm-*-jar-with-dependencies.jar` had no Logback configuration,
   so Logback fell back to DEBUG: the DiRect sampler printed about 4,800 debug lines per run.
