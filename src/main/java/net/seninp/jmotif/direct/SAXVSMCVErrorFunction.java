@@ -6,6 +6,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Random;
 import java.util.Stack;
 import java.util.concurrent.atomic.AtomicInteger;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
@@ -42,6 +43,20 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
 
   private TextProcessor tp;
 
+  // drives the hold-out order; only the fold composition depends on it
+  private final Random rnd;
+
+  /**
+   * Two class cosines closer than this (relative) count as a near tie. The incremental class
+   * vector norms can differ from a full recomputation in the last bits, so a fold with a near tie
+   * is classified again with the full computation. Both norm sums carry rounding error, up to
+   * about 1e-10 relative for a million-word class vector; the margin is a hundred times that.
+   */
+  static final double NEAR_TIE = 1e-8;
+
+  // folds classified with the full computation by the last valueAt call (for tests)
+  int fullFolds;
+
   // static block - we instantiate the logger
   //
   private static final Logger consoleLogger = LoggerFactory.getLogger(SAXVSMCVErrorFunction.class);
@@ -56,6 +71,20 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
    */
   public SAXVSMCVErrorFunction(Map<String, List<double[]>> data, int holdOutSampleSize,
       double nThreshold, NumerosityReductionStrategy strategy) {
+    this(data, holdOutSampleSize, nThreshold, strategy, new Random());
+  }
+
+  /**
+   * Constructor with a given random source for the hold-out order.
+   * 
+   * @param data data to use.
+   * @param holdOutSampleSize the holdout sample size.
+   * @param nThreshold the normalization threshod.
+   * @param strategy the nr strategy.
+   * @param rnd the random source that shuffles the series before they are split into folds.
+   */
+  public SAXVSMCVErrorFunction(Map<String, List<double[]>> data, int holdOutSampleSize,
+      double nThreshold, NumerosityReductionStrategy strategy, Random rnd) {
 
     this.tp = new TextProcessor();
     this.tsData = new HashMap<String, double[]>();
@@ -72,6 +101,7 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
     this.holdOutSampleSize = holdOutSampleSize;
     this.nThreshold = nThreshold;
     this.numerosityReductionStrategy = strategy;
+    this.rnd = rnd;
   }
 
   /**
@@ -81,6 +111,24 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
    * @return computed CV value.
    */
   public double valueAt(Point point) {
+    return valueAt(point, false);
+  }
+
+  /**
+   * Computes the cross-validation error at a point.
+   * 
+   * For each fold the class TF-IDF vectors change only at the words of the held-out series, so
+   * the fold's cosines are computed from the full-training-set counts by updating those words.
+   * The dot products are the same sums, in the same order, as TextProcessor.classify computes;
+   * the class norms are updated from the full-set norms. A fold whose top two cosines are within
+   * NEAR_TIE is classified again with the full computation, so the result equals that of
+   * rebuilding the TF-IDF vectors for every fold.
+   * 
+   * @param point the point (window, PAA, alphabet).
+   * @param full if true, rebuild the TF-IDF vectors for every fold (the reference computation).
+   * @return the CV error.
+   */
+  double valueAt(Point point, boolean full) {
 
     // point is in fact a a set of parameters - window, paa, and the alphabet
     //
@@ -132,9 +180,12 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
         classBag.mergeWith(seriesBag);
 
       }
-      Collections.shuffle(samples2go);
+      Collections.shuffle(samples2go, this.rnd);
       consoleLogger.debug("series: " + seriesBags.keySet().toString());
       consoleLogger.debug("samples2go: " + samples2go.toString());
+
+      Counts counts = full ? null : new Counts(bags);
+      this.fullFolds = 0;
 
       // total counter
       int totalSamples = samples2go.size();
@@ -169,24 +220,49 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
 
         consoleLogger.debug("cross-validation sample: " + currentValidationSample.toString());
 
-        // adjust word bags
-        //
-        HashMap<String, WordBag> basisBags = adjustWordBags(bags, wordsToRemove);
+        // classify incrementally where the decision is clear; null asks for the full computation
+        List<String> undecided = new ArrayList<String>();
+        if (full) {
+          undecided.addAll(currentValidationSample);
+        }
+        else {
+          Fold fold = counts.fold(wordsToRemove);
+          for (String e : currentValidationSample) {
+            String trueClassLabel = e.substring(0, e.indexOf(DELIMITER));
+            Boolean correct = fold.classify(trueClassLabel, seriesBags.get(e));
+            if (null == correct) {
+              undecided.add(e);
+            }
+            else if (!correct) {
+              missclassifiedSamples = missclassifiedSamples + 1;
+            }
+          }
+        }
 
-        // validation phase
-        //
-        // all stuff from the cache will build a classifier vectors
-        //
-        // compute TFIDF statistics for training set
-        HashMap<String, HashMap<String, Double>> tfidf = tp.computeTFIDF(basisBags.values());
+        if (!undecided.isEmpty()) {
+          if (!full) {
+            this.fullFolds++;
+          }
 
-        // Classifying...
-        // is this sample correctly classified?
-        for (String e : currentValidationSample) {
-          String trueClassLabel = e.substring(0, e.indexOf(DELIMITER));
-          int res = tp.classify(trueClassLabel, seriesBags.get(e), tfidf);
-          if (0 == res) {
-            missclassifiedSamples = missclassifiedSamples + 1;
+          // adjust word bags
+          //
+          HashMap<String, WordBag> basisBags = adjustWordBags(bags, wordsToRemove);
+
+          // validation phase
+          //
+          // all stuff from the cache will build a classifier vectors
+          //
+          // compute TFIDF statistics for training set
+          HashMap<String, HashMap<String, Double>> tfidf = tp.computeTFIDF(basisBags.values());
+
+          // Classifying...
+          // is this sample correctly classified?
+          for (String e : undecided) {
+            String trueClassLabel = e.substring(0, e.indexOf(DELIMITER));
+            int res = tp.classify(trueClassLabel, seriesBags.get(e), tfidf);
+            if (0 == res) {
+              missclassifiedSamples = missclassifiedSamples + 1;
+            }
           }
         }
 
@@ -204,6 +280,225 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
       return Double.MAX_VALUE;
     }
 
+  }
+
+  /**
+   * The TF-IDF weight TextProcessor.computeTFIDF gives a word with count tf in a class, when df of
+   * the numClasses class bags contain the word.
+   */
+  static double weight(int tf, int df, int numClasses) {
+    if (tf <= 0 || df == numClasses) {
+      return 0;
+    }
+    double tfValue = Math.log(1.0D + Integer.valueOf(tf).doubleValue());
+    double idfLOGValue = Math
+        .log(Integer.valueOf(numClasses).doubleValue() / Integer.valueOf(df).doubleValue());
+    return tfValue * idfLOGValue;
+  }
+
+  /**
+   * Word counts of the class bags over the whole training set, word by word, with the squared
+   * norm of each class TF-IDF vector.
+   */
+  static final class Counts {
+
+    // class labels in the iteration order of the class bag map, as computeTFIDF and classify see
+    // them
+    final String[] labels;
+    final HashMap<String, Integer> classIndex = new HashMap<String, Integer>();
+
+    // for every word: the classes whose bag holds it, and its count there
+    final HashMap<String, int[]> wordClasses = new HashMap<String, int[]>();
+    final HashMap<String, int[]> wordCounts = new HashMap<String, int[]>();
+
+    final double[] norm2;
+
+    Counts(HashMap<String, WordBag> bags) {
+      int numClasses = bags.size();
+      this.labels = new String[numClasses];
+      int c = 0;
+      HashMap<String, List<int[]>> pairs = new HashMap<String, List<int[]>>();
+      for (Entry<String, WordBag> e : bags.entrySet()) {
+        this.labels[c] = e.getKey();
+        this.classIndex.put(e.getKey(), c);
+        for (Entry<String, AtomicInteger> w : e.getValue().getInternalWords().entrySet()) {
+          List<int[]> list = pairs.get(w.getKey());
+          if (null == list) {
+            list = new ArrayList<int[]>(2);
+            pairs.put(w.getKey(), list);
+          }
+          list.add(new int[] { c, w.getValue().intValue() });
+        }
+        c++;
+      }
+      this.norm2 = new double[numClasses];
+      double[] compensation = new double[numClasses];
+      for (Entry<String, List<int[]>> e : pairs.entrySet()) {
+        List<int[]> list = e.getValue();
+        int[] classes = new int[list.size()];
+        int[] cnt = new int[list.size()];
+        for (int i = 0; i < classes.length; i++) {
+          classes[i] = list.get(i)[0];
+          cnt[i] = list.get(i)[1];
+          double w = weight(cnt[i], classes.length, numClasses);
+          // compensated (Kahan) summation: the vocabulary can hold millions of words
+          double y = w * w - compensation[classes[i]];
+          double t = this.norm2[classes[i]] + y;
+          compensation[classes[i]] = (t - this.norm2[classes[i]]) - y;
+          this.norm2[classes[i]] = t;
+        }
+        this.wordClasses.put(e.getKey(), classes);
+        this.wordCounts.put(e.getKey(), cnt);
+      }
+    }
+
+    /** The class vectors with the given words removed from their class bags. */
+    Fold fold(HashMap<String, WordBag> wordsToRemove) {
+      int numClasses = this.labels.length;
+      Fold fold = new Fold(this);
+      double[] delta = new double[numClasses];
+      // words whose count changes, with their counts and df after the removal
+      for (Entry<String, WordBag> e : wordsToRemove.entrySet()) {
+        int k = this.classIndex.get(e.getKey());
+        for (Entry<String, AtomicInteger> w : e.getValue().getInternalWords().entrySet()) {
+          int[] after = fold.changed.get(w.getKey());
+          int[] classes = this.wordClasses.get(w.getKey());
+          if (null == after) {
+            after = this.wordCounts.get(w.getKey()).clone();
+            fold.changed.put(w.getKey(), after);
+          }
+          for (int i = 0; i < classes.length; i++) {
+            if (classes[i] == k) {
+              after[i] -= w.getValue().intValue();
+            }
+          }
+        }
+      }
+      for (Entry<String, int[]> e : fold.changed.entrySet()) {
+        int[] classes = this.wordClasses.get(e.getKey());
+        int[] before = this.wordCounts.get(e.getKey());
+        int[] after = e.getValue();
+        int dfAfter = 0;
+        for (int a : after) {
+          if (a > 0) {
+            dfAfter++;
+          }
+        }
+        fold.changedDf.put(e.getKey(), dfAfter);
+        for (int i = 0; i < classes.length; i++) {
+          double wb = weight(before[i], classes.length, numClasses);
+          double wa = weight(after[i], dfAfter, numClasses);
+          delta[classes[i]] += wa * wa - wb * wb;
+        }
+      }
+      for (int c = 0; c < numClasses; c++) {
+        double n2 = this.norm2[c] + delta[c];
+        if (n2 < 0.01 * this.norm2[c]) {
+          // most of the class was removed: recompute rather than rely on the cancellation
+          n2 = fold.recomputeNorm2(c);
+        }
+        fold.norm[c] = Math.sqrt(Math.max(0, n2));
+      }
+      return fold;
+    }
+  }
+
+  /** The class vectors of one fold: the full-set counts with the held-out words removed. */
+  static final class Fold {
+
+    final Counts counts;
+    final HashMap<String, int[]> changed = new HashMap<String, int[]>();
+    final HashMap<String, Integer> changedDf = new HashMap<String, Integer>();
+    final double[] norm;
+
+    Fold(Counts counts) {
+      this.counts = counts;
+      this.norm = new double[counts.labels.length];
+    }
+
+    double recomputeNorm2(int c) {
+      int numClasses = this.counts.labels.length;
+      double n2 = 0;
+      for (Entry<String, int[]> e : this.counts.wordClasses.entrySet()) {
+        int[] classes = e.getValue();
+        int[] cnt = this.changed.get(e.getKey());
+        int df = classes.length;
+        if (null == cnt) {
+          cnt = this.counts.wordCounts.get(e.getKey());
+        }
+        else {
+          df = this.changedDf.get(e.getKey());
+        }
+        for (int i = 0; i < classes.length; i++) {
+          if (classes[i] == c) {
+            double w = weight(cnt[i], df, numClasses);
+            n2 += w * w;
+          }
+        }
+      }
+      return n2;
+    }
+
+    /**
+     * Classifies a held-out series as TextProcessor.classify would against this fold's TF-IDF
+     * vectors.
+     * 
+     * @return whether the series is classified correctly, or null when two classes are within
+     * NEAR_TIE and the full computation must decide.
+     */
+    Boolean classify(String trueClassLabel, WordBag test) {
+      int numClasses = this.counts.labels.length;
+      if (numClasses < 2) {
+        return null;
+      }
+      double[] dot = new double[numClasses];
+      for (Entry<String, Integer> entry : test.getWords().entrySet()) {
+        int[] classes = this.counts.wordClasses.get(entry.getKey());
+        if (null == classes) {
+          continue;
+        }
+        int[] cnt = this.changed.get(entry.getKey());
+        int df = classes.length;
+        if (null == cnt) {
+          cnt = this.counts.wordCounts.get(entry.getKey());
+        }
+        else {
+          df = this.changedDf.get(entry.getKey());
+        }
+        double value = entry.getValue().doubleValue();
+        for (int i = 0; i < classes.length; i++) {
+          double w = weight(cnt[i], df, numClasses);
+          dot[classes[i]] = dot[classes[i]] + value * w;
+        }
+      }
+      double m1 = 0.0D;
+      for (Double v : test.getWordsAsDoubles().values()) {
+        m1 = m1 + v * v;
+      }
+      m1 = Math.sqrt(m1);
+
+      int best = -1;
+      double top = Double.MIN_VALUE;
+      double[] cosines = new double[numClasses];
+      for (int c = 0; c < numClasses; c++) {
+        double denominator = m1 * this.norm[c];
+        cosines[c] = 0.0 == denominator ? 0.0 : dot[c] / denominator;
+        if (cosines[c] > top) {
+          top = cosines[c];
+          best = c;
+        }
+      }
+      if (best < 0) {
+        // every cosine is 0 (no dot product is positive): classify reports a miss
+        return Boolean.FALSE;
+      }
+      for (int c = 0; c < numClasses; c++) {
+        if (c != best && cosines[c] >= top * (1 - NEAR_TIE)) {
+          return null;
+        }
+      }
+      return this.counts.labels[best].equalsIgnoreCase(trueClassLabel);
+    }
   }
 
   private HashMap<String, WordBag> adjustWordBags(HashMap<String, WordBag> bags,
