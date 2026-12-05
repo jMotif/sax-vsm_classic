@@ -69,7 +69,7 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
    * 
    * @param data data to use.
    * @param holdOutSampleSize the holdout sample size.
-   * @param nThreshold the normalization threshod, above 0.
+   * @param nThreshold the normalization threshold, above 0.
    * @param strategy the nr strategy.
    */
   public SAXVSMCVErrorFunction(Map<String, List<double[]>> data, int holdOutSampleSize,
@@ -82,7 +82,7 @@ public class SAXVSMCVErrorFunction implements AbstractErrorFunction {
    * 
    * @param data data to use.
    * @param holdOutSampleSize the holdout sample size, at least 1.
-   * @param nThreshold the normalization threshod, above 0.
+   * @param nThreshold the normalization threshold, above 0.
    * @param strategy the nr strategy.
    * @param rnd the random source that shuffles the series before they are split into folds.
    * @throws IllegalArgumentException if holdOutSampleSize is below 1 or nThreshold is not above 0.
