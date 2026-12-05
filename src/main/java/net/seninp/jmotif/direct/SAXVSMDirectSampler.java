@@ -24,6 +24,7 @@ import net.seninp.util.UCRUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.beust.jcommander.JCommander;
+import com.beust.jcommander.ParameterException;
 
 /**
  * Implements a cross-validation DIRECT-based procedure for SAX-VSM parameters optimization.
@@ -116,6 +117,10 @@ public class SAXVSMDirectSampler {
       }
       
       jct.parse(args);
+      if (params.help) {
+        jct.usage();
+        return;
+      }
       cvSeed = null == SAXVSMDirectSamplerParams.SEED ? new Random().nextLong()
           : SAXVSMDirectSamplerParams.SEED;
 
@@ -163,6 +168,11 @@ public class SAXVSMDirectSampler {
         consoleLogger.info(" test class: " + e.getKey() + " series: " + e.getValue().size());
       }
 
+    }
+    catch (ParameterException e) {
+      // an unknown option or an option value that does not parse: one line, no stack trace
+      System.err.println("Error: " + e.getMessage());
+      System.exit(-10);
     }
     catch (Exception e) {
       System.err.println("There was an error...." + StackTrace.toString(e));

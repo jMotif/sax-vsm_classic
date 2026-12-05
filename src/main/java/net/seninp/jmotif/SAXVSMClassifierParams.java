@@ -15,8 +15,11 @@ public class SAXVSMClassifierParams {
 
   // general setup
   //
-  @Parameter
+  @Parameter(validateWith = UnknownArgumentValidator.class)
   public List<String> parameters = new ArrayList<String>();
+
+  @Parameter(names = { "--help", "-h" }, help = true, description = "Print this usage text")
+  public boolean help;
 
   // datasets
   //

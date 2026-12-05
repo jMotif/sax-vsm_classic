@@ -2,6 +2,7 @@ package net.seninp.jmotif.cluster;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.seninp.jmotif.UnknownArgumentValidator;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
 import com.beust.jcommander.Parameter;
 
@@ -10,8 +11,11 @@ import com.beust.jcommander.Parameter;
  */
 public class SAXVSMClusteringParams {
 
-  @Parameter
+  @Parameter(validateWith = UnknownArgumentValidator.class)
   public List<String> parameters = new ArrayList<String>();
+
+  @Parameter(names = { "--help", "-h" }, help = true, description = "Print this usage text")
+  public boolean help;
 
   @Parameter(names = { "--train_data", "-train" }, required = true,
       description = "UCR-format training file (one series per line, class label first)")
