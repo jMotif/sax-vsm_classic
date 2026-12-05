@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Map.Entry;
+import net.seninp.jmotif.SAXVSMEvaluator;
 import net.seninp.jmotif.sax.SAXException;
 import net.seninp.jmotif.text.Params;
 import net.seninp.util.StackTrace;
@@ -58,6 +59,8 @@ public final class SAXVSMClusteringCLI {
       Map<String, List<double[]>> train = readTrain();
       Params params = cliParams();
       try {
+        // a series of NaN only cannot be imputed: one Error: line, as for a bad parameter
+        SAXVSMEvaluator.requireImputable(train, "training", SAXVSMClusteringParams.TRAIN_FILE);
         params.validate(Params.shortestSeries(train));
       }
       catch (IllegalArgumentException e) {

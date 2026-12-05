@@ -93,6 +93,9 @@ public class SAXVSMClassifier {
         SAXVSMClassifierParams.SAX_PAA_SIZE, SAXVSMClassifierParams.SAX_ALPHABET_SIZE,
         SAXVSMClassifierParams.SAX_NORM_THRESHOLD, SAXVSMClassifierParams.SAX_NR_STRATEGY);
     try {
+      // a series of NaN only cannot be imputed: one Error: line, as for a bad parameter
+      SAXVSMEvaluator.requireImputable(trainData, "training", SAXVSMClassifierParams.TRAIN_FILE);
+      SAXVSMEvaluator.requireImputable(testData, "test", SAXVSMClassifierParams.TEST_FILE);
       params.validate(
           Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
     }

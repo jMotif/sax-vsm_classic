@@ -181,6 +181,10 @@ public class SAXVSMDirectSampler {
       System.exit(-10);
     }
     try {
+      // a series of NaN only cannot be imputed: one Error: line, as for a bad parameter
+      SAXVSMEvaluator.requireImputable(trainData, "training",
+          SAXVSMDirectSamplerParams.TRAIN_FILE);
+      SAXVSMEvaluator.requireImputable(testData, "test", SAXVSMDirectSamplerParams.TEST_FILE);
       SAXVSMDirectSamplerParams.validate(
           Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
     }

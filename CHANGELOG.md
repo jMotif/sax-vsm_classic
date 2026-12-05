@@ -105,10 +105,13 @@ master cannot be mistaken for the released jar.
   `--ensemble` vote, and so the classifier, sampler and clustering command lines. The pattern
   explorer imputes the series it reads, before its own z-normalization, and prints them
   imputed. A series of NaN only now throws
-  `IllegalArgumentException` (`unable to impute NaN: all 150 values of the series are NaN`):
-  the pattern explorer prints an `Error:` line that names the file and exits -10; the
-  classifier, sampler and clustering tools end with its stack trace, as for other data errors
-  found after loading. No release replaced NaN: in 1.1.0, 2.0.0 and 2.1.2 on Maven Central
+  `IllegalArgumentException` (`unable to impute NaN: all 150 values of the series are NaN`).
+  The classifier, sampler, clustering tool and pattern explorer check every series after
+  loading and print one line that names the file, such as `Error: the training data
+  train.txt: unable to impute NaN: all 150 values of the series are NaN`, and exit with status
+  -10, before they check the SAX parameters against the series. The new `SAXVSMEvaluator.requireImputable` does that check
+  for library callers. (This entry first said that the classifier, sampler and clustering tool
+  end with a stack trace; that changed before release.) No release replaced NaN: in 1.1.0, 2.0.0 and 2.1.2 on Maven Central
   every window that held a NaN became a word of the first letter only (`aaaa`), and a series
   of NaN only gave the bag `{aaaa=1}`. On Gun_Point with ten NaN in every series (w = 33, PAA
   17, alphabet 15, no numerosity reduction) the classifier reported error 0.07333; it now
@@ -116,8 +119,8 @@ master cannot be mistaken for the released jar.
   a NaN. Series without NaN give the same results as before: 336 library calls over 48
   settings and 85 command-line runs were byte-identical, apart from the sampler's elapsed-time
   line. None of the 50 data sets in the UCR accuracy table holds a NaN, so the table does not
-  change. `interpolateNaN` will be replaced by jmotif-sax's `TSProcessor.interpolateNaN` once
-  the jmotif-sax dependency moves to a release that has it.
+  change. Once the jmotif-sax dependency moves to a release with `TSProcessor.interpolateNaN`,
+  `TextProcessor.interpolateNaN` stays public, delegates to it, and is deprecated.
 - **`-train` and `-test` are JCommander required options** (ruling of 2026-12-05). The
   classifier and the sampler checked them after parsing, with a helper (`RequiredOption`, added
   earlier in this release and now removed) chosen so that the usage text would not change. They

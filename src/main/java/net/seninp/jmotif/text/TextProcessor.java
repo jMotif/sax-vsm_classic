@@ -69,8 +69,9 @@ public final class TextProcessor {
    * Infinite values are not NaN: they are kept, and used as neighbours.
    *
    * <p>A local copy of jmotif-sax's {@code TSProcessor.interpolateNaN}, which the pinned jmotif-sax
-   * 2.0.3 does not have. It will be replaced by {@code TSProcessor.interpolateNaN} after the
-   * jmotif-sax pin bump.</p>
+   * 2.0.3 does not have. After the jmotif-sax pin bump this method stays public, becomes a
+   * delegate to {@code TSProcessor.interpolateNaN}, and is marked {@code @Deprecated}; new code
+   * should then call {@code TSProcessor.interpolateNaN}.</p>
    *
    * @param series the series; it is not modified.
    * @return a new array with every NaN replaced; a copy of the series if it has none, an empty

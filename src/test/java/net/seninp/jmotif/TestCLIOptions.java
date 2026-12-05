@@ -153,4 +153,49 @@ public class TestCLIOptions {
     }
   }
 
+  /** A copy of a UCR file with one more series, of NaN only, in the first line's class. */
+  private static String withNaNSeries(String file) throws Exception {
+    List<String> lines = new ArrayList<String>(Files.readAllLines(Path.of(file)));
+    String[] first = lines.get(0).trim().split("\\s+");
+    StringBuilder sb = new StringBuilder(first[0]);
+    for (int i = 1; i < first.length; i++) {
+      sb.append(" NaN");
+    }
+    lines.add(sb.toString());
+    Path res = Files.createTempFile("sax-vsm-nan", ".txt");
+    Files.write(res, lines);
+    return res.toString();
+  }
+
+  /**
+   * Ruling 1, with the coordinator's choice recorded for the maintainer: a series of NaN only,
+   * which cannot be imputed, gives one Error: line naming the file and exit -10. Before, the
+   * classifier and the sampler ended with a stack trace and exit 1, and the clustering tool with
+   * "There was an error...." and a stack trace.
+   */
+  @Test
+  public void testAllNaNSeriesIsAnErrorLine() throws Exception {
+    for (Object[] tool : TOOLS) {
+      Class<?> main = (Class<?>) tool[0];
+      String[] valid = (String[]) tool[1];
+      for (int i = 0; i < valid.length; i++) {
+        if (!"-train".equals(valid[i]) && !"-test".equals(valid[i])) {
+          continue;
+        }
+        String[] args = valid.clone();
+        args[i + 1] = withNaNSeries(valid[i + 1]);
+        int length = Files.readAllLines(Path.of(valid[i + 1])).get(0).trim().split("\\s+").length
+            - 1;
+        String role = "-train".equals(valid[i]) ? "training" : "test";
+        CLIRunner.Run run = CLIRunner.run(List.of(), 120, main, args);
+        String what = main.getSimpleName() + " " + valid[i] + " with a series of NaN only";
+        assertNotNull(what + " did not stop within the timeout", run.exitCode);
+        assertEquals(what, "Error: the " + role + " data " + args[i + 1]
+            + ": unable to impute NaN: all " + length + " values of the series are NaN",
+            run.stderr.trim());
+        assertEquals(what + " exit code", 246, run.exitCode.intValue() & 0xFF);
+      }
+    }
+  }
+
 }
