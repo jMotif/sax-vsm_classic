@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import org.junit.Test;
+import net.seninp.jmotif.NaNHoles;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
 import net.seninp.util.UCRUtils;
 
@@ -85,12 +86,13 @@ public class TestSAXVSMCVErrorFunction {
   public void testThresholdNotAboveZeroIsRejected() throws Exception {
     Map<String, List<double[]>> data = UCRUtils.readUCRData(DATA[1]);
     // threshold 0 used to be accepted: a flat window was divided by its zero SD
-    for (double t : new double[] { 0.0, -0.01, Double.NaN }) {
+    // +Inf used to run: every window became zeros
+    for (double t : new double[] { 0.0, -0.01, Double.NaN, Double.POSITIVE_INFINITY }) {
       IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
           () -> new SAXVSMCVErrorFunction(data, 1, t, NumerosityReductionStrategy.EXACT));
-      assertEquals("SAX normalization threshold must be > 0, got " + t, e.getMessage());
+      assertEquals("SAX normalization threshold must be finite and > 0, got " + t, e.getMessage());
     }
-    for (double t : new double[] { 0.01, Double.POSITIVE_INFINITY }) {
+    for (double t : new double[] { 0.01, Double.MAX_VALUE }) {
       double err = new SAXVSMCVErrorFunction(data, 1, t, NumerosityReductionStrategy.EXACT)
           .valueAt(Point.at(30, 4, 3));
       assertTrue(t + ": " + err, err >= 0 && err <= 1);
@@ -116,5 +118,21 @@ public class TestSAXVSMCVErrorFunction {
         Map.of("1", List.of(new double[] { 1, 2, 3, 4 })), 1, 0.01,
         NumerosityReductionStrategy.EXACT);
     assertEquals(1.0, f.valueAt(Point.at(3, 4, 3)), 0.0);
+  }
+
+  /** Ruling 1: the CV error of data with NaN is that of their imputed copy. */
+  @Test
+  public void testNaNIsImputed() throws Exception {
+    Map<String, List<double[]>> data = UCRUtils.readUCRData(DATA[0]);
+    Map<String, List<double[]>> punched = NaNHoles.apply(data, false);
+    Map<String, List<double[]>> filled = NaNHoles.apply(data, true);
+    for (Point point : new Point[] { Point.at(30, 4, 3), Point.at(60, 8, 6), Point.at(15, 5, 4) }) {
+      double expected = new SAXVSMCVErrorFunction(filled, 1, 0.01,
+          NumerosityReductionStrategy.NONE, new Random(1)).valueAt(point);
+      double actual = new SAXVSMCVErrorFunction(punched, 1, 0.01,
+          NumerosityReductionStrategy.NONE, new Random(1)).valueAt(point);
+      assertEquals(point.toString(), Double.doubleToLongBits(expected),
+          Double.doubleToLongBits(actual));
+    }
   }
 }

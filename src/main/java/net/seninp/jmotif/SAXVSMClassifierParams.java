@@ -23,10 +23,12 @@ public class SAXVSMClassifierParams {
 
   // datasets
   //
-  @Parameter(names = { "--train_data", "-train" }, description = "The input file name")
+  @Parameter(names = { "--train_data", "-train" }, required = true,
+      description = "The input file name")
   public static String TRAIN_FILE;
 
-  @Parameter(names = { "--test_data", "-test" }, description = "The input file name")
+  @Parameter(names = { "--test_data", "-test" }, required = true,
+      description = "The input file name")
   public static String TEST_FILE;
 
   // discretization parameters
@@ -43,7 +45,7 @@ public class SAXVSMClassifierParams {
   @Parameter(names = "--strategy", description = "SAX numerosity reduction strategy")
   public static NumerosityReductionStrategy SAX_NR_STRATEGY = NumerosityReductionStrategy.EXACT;
 
-  @Parameter(names = "--threshold", description = "SAX normalization threshold, above 0")
+  @Parameter(names = "--threshold", description = "SAX normalization threshold, finite and above 0")
   public static double SAX_NORM_THRESHOLD = 0.01;
 
 }

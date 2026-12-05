@@ -39,6 +39,8 @@ public class SAXVSMClassifier {
 
       SAXVSMClassifierParams params = new SAXVSMClassifierParams();
       JCommander jct = new JCommander(params);
+      // an argument that starts with @ is taken literally, not read as a file of arguments
+      jct.setExpandAtSign(false);
 
       if (0 == args.length) {
         jct.usage();
@@ -50,8 +52,6 @@ public class SAXVSMClassifier {
         jct.usage();
         return;
       }
-      RequiredOption.check(SAXVSMClassifierParams.TRAIN_FILE, "--train_data | -train");
-      RequiredOption.check(SAXVSMClassifierParams.TEST_FILE, "--test_data | -test");
 
       StringBuffer sb = new StringBuffer(1024);
       sb.append("SAX-VSM Classifier").append(CR);
@@ -93,6 +93,9 @@ public class SAXVSMClassifier {
         SAXVSMClassifierParams.SAX_PAA_SIZE, SAXVSMClassifierParams.SAX_ALPHABET_SIZE,
         SAXVSMClassifierParams.SAX_NORM_THRESHOLD, SAXVSMClassifierParams.SAX_NR_STRATEGY);
     try {
+      // a series of NaN only cannot be imputed: one Error: line, as for a bad parameter
+      SAXVSMEvaluator.requireImputable(trainData, "training", SAXVSMClassifierParams.TRAIN_FILE);
+      SAXVSMEvaluator.requireImputable(testData, "test", SAXVSMClassifierParams.TEST_FILE);
       params.validate(
           Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
     }

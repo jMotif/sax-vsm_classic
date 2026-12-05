@@ -6,6 +6,7 @@ import static org.junit.Assert.assertFalse;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
+import net.seninp.jmotif.NaNHoles;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
 import net.seninp.jmotif.text.Params;
 import net.seninp.jmotif.text.TextProcessor;
@@ -88,5 +89,15 @@ public class TestSAXVSMClustering {
     ClusterAssignments assignments = tree.partition(3);
     assertEquals(3, assignments.k());
     assertEquals(1.0, assignments.labelPurity(SAXVSMClustering.seriesLabels(train)), TOL);
+  }
+
+  /** Ruling 1: the per-series tf-idf of data with NaN is that of their imputed copy. */
+  @Test
+  public void seriesTfidfImputesNaN() throws Exception {
+    Map<String, List<double[]>> train = UCRUtils
+        .readUCRData("src/resources/data/Gun_Point/Gun_Point_TRAIN");
+    Params params = new Params(33, 17, 15, 0.01, NumerosityReductionStrategy.EXACT);
+    assertEquals(SAXVSMClustering.seriesTfidf(NaNHoles.apply(train, true), params),
+        SAXVSMClustering.seriesTfidf(NaNHoles.apply(train, false), params));
   }
 }

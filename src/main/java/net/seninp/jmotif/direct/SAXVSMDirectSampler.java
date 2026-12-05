@@ -13,7 +13,6 @@ import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Objects;
 import java.util.Random;
-import net.seninp.jmotif.RequiredOption;
 import net.seninp.jmotif.SAXVSMEvaluator;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
 import net.seninp.jmotif.sax.SAXProcessor;
@@ -111,6 +110,8 @@ public class SAXVSMDirectSampler {
 
       SAXVSMDirectSamplerParams params = new SAXVSMDirectSamplerParams();
       JCommander jct = new JCommander(params);
+      // an argument that starts with @ is taken literally, not read as a file of arguments
+      jct.setExpandAtSign(false);
 
       if (0 == args.length) {
         jct.usage();
@@ -122,8 +123,6 @@ public class SAXVSMDirectSampler {
         jct.usage();
         return;
       }
-      RequiredOption.check(SAXVSMDirectSamplerParams.TRAIN_FILE, "--train_data | -train");
-      RequiredOption.check(SAXVSMDirectSamplerParams.TEST_FILE, "--test_data | -test");
       cvSeed = null == SAXVSMDirectSamplerParams.SEED ? new Random().nextLong()
           : SAXVSMDirectSamplerParams.SEED;
 
@@ -182,6 +181,10 @@ public class SAXVSMDirectSampler {
       System.exit(-10);
     }
     try {
+      // a series of NaN only cannot be imputed: one Error: line, as for a bad parameter
+      SAXVSMEvaluator.requireImputable(trainData, "training",
+          SAXVSMDirectSamplerParams.TRAIN_FILE);
+      SAXVSMEvaluator.requireImputable(testData, "test", SAXVSMDirectSamplerParams.TEST_FILE);
       SAXVSMDirectSamplerParams.validate(
           Math.min(Params.shortestSeries(trainData), Params.shortestSeries(testData)));
     }

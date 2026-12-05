@@ -96,7 +96,9 @@ public class TestSAXVSMClusteringCLI {
   @Test
   public void thresholdNotAboveZeroIsRejected() {
     // threshold 0 used to be accepted: a flat window was divided by its zero SD
-    String[][] cases = { { "0", "0.0" }, { "-0.01", "-0.01" }, { "NaN", "NaN" } };
+    // +Inf used to run: every window became zeros
+    String[][] cases = { { "0", "0.0" }, { "-0.01", "-0.01" }, { "NaN", "NaN" },
+        { "Infinity", "Infinity" } };
     for (String[] c : cases) {
       PrintStream err = System.err;
       ByteArrayOutputStream captured = new ByteArrayOutputStream();
@@ -108,7 +110,7 @@ public class TestSAXVSMClusteringCLI {
       finally {
         System.setErr(err);
       }
-      assertEquals("Error: SAX normalization threshold must be > 0, got " + c[1],
+      assertEquals("Error: SAX normalization threshold must be finite and > 0, got " + c[1],
           captured.toString(StandardCharsets.UTF_8).trim());
     }
   }

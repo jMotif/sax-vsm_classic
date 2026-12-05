@@ -47,11 +47,14 @@ public class TestSAXVSMDirectSamplerCLI {
         { "-wmin", "1", "-wmin 1: the window size must be at least 2" },
         { "-amin", "1", "-amin 1: the alphabet size must be at least 2" },
         // threshold 0 used to be accepted: a flat window was divided by its zero SD
-        { "--threshold", "0", "--threshold: the normalization threshold must be > 0, got 0.0" },
+        { "--threshold", "0", "--threshold: the normalization threshold must be finite and > 0, got 0.0" },
         { "--threshold", "-0.01",
-            "--threshold: the normalization threshold must be > 0, got -0.01" },
+            "--threshold: the normalization threshold must be finite and > 0, got -0.01" },
         { "--threshold", "NaN",
-            "--threshold: the normalization threshold must be > 0, got NaN" } };
+            "--threshold: the normalization threshold must be finite and > 0, got NaN" },
+        // +Inf used to run: every window became zeros
+        { "--threshold", "Infinity",
+            "--threshold: the normalization threshold must be finite and > 0, got Infinity" } };
     for (String[] c : cases) {
       assertRejected(sampler(List.of(), "-train", GUN_TRAIN, "-test", GUN_TEST, c[0], c[1]), c[2]);
     }

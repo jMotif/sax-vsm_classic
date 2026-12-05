@@ -98,4 +98,29 @@ public final class SAXVSMEvaluator {
     }
     throw new IllegalArgumentException("the " + name + " data hold no series");
   }
+
+  /**
+   * Rejects a data set with a series of NaN only, which TextProcessor.interpolateNaN cannot
+   * impute. The command lines call it after loading, so that such a series gives one Error: line
+   * instead of a stack trace from the word-bag code. The data are not modified.
+   *
+   * @param data the series by class label.
+   * @param name the data set's name for the message, such as "training".
+   * @param file the file the data came from, for the message.
+   * @throws IllegalArgumentException naming the data set and the file if a series is all NaN.
+   */
+  public static void requireImputable(Map<String, List<double[]>> data, String name,
+      String file) {
+    for (List<double[]> series : data.values()) {
+      for (double[] s : series) {
+        try {
+          TextProcessor.interpolateNaN(s);
+        }
+        catch (IllegalArgumentException e) {
+          throw new IllegalArgumentException(
+              "the " + name + " data " + file + ": " + e.getMessage(), e);
+        }
+      }
+    }
+  }
 }

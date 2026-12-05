@@ -8,9 +8,12 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 import net.seninp.jmotif.CLIRunner;
+import net.seninp.jmotif.NaNHoles;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
+import net.seninp.util.UCRUtils;
 
 /**
  * The pattern explorer's command line, run in a child JVM.
@@ -96,5 +99,38 @@ public class TestSAXVSMPatternExplorerCLI {
       assertTrue(what + ": " + run.stderr, run.stderr.startsWith(prefix[i]));
       assertEquals(what + ": " + run.stderr, 1, run.stderr.strip().lines().count());
     }
+  }
+
+  /**
+   * Ruling 1: data files with NaN give the output of their imputed copies, and a series of NaN
+   * only is an Error: line. Before, every window holding a NaN became a word of the first letter
+   * only, in the class bags and in the printed patterns.
+   */
+  @Test
+  public void testNaNIsImputed() throws Exception {
+    Map<String, List<double[]>> train = UCRUtils.readUCRData(TRAIN);
+    Map<String, List<double[]>> test = UCRUtils.readUCRData(TEST);
+    CLIRunner.Run filled = CLIRunner.run(List.of(), 60, SAXVSMPatternExplorer.class,
+        NaNHoles.write(NaNHoles.apply(train, true)), NaNHoles.write(NaNHoles.apply(test, true)),
+        "33", "17", "15", "EXACT");
+    CLIRunner.Run punched = CLIRunner.run(List.of(), 60, SAXVSMPatternExplorer.class,
+        NaNHoles.write(NaNHoles.apply(train, false)), NaNHoles.write(NaNHoles.apply(test, false)),
+        "33", "17", "15", "EXACT");
+    assertEquals(filled.stderr, Integer.valueOf(0), filled.exitCode);
+    assertEquals(punched.stderr, Integer.valueOf(0), punched.exitCode);
+    assertTrue(filled.stdout.size() > 10);
+    assertEquals(filled.stdout, punched.stdout);
+
+    Map<String, List<double[]>> withNaNSeries = NaNHoles.apply(train, true);
+    double[] nan = new double[150];
+    Arrays.fill(nan, Double.NaN);
+    withNaNSeries.get(withNaNSeries.keySet().iterator().next()).add(nan);
+    String file = NaNHoles.write(withNaNSeries);
+    CLIRunner.Run run = CLIRunner.run(List.of(), 60, SAXVSMPatternExplorer.class, file, TEST,
+        "33", "17", "15", "EXACT");
+    assertNotNull(run.exitCode);
+    assertEquals(246, run.exitCode.intValue() & 0xFF);
+    assertEquals("Error: the training data " + file
+        + ": unable to impute NaN: all 150 values of the series are NaN", run.stderr.strip());
   }
 }
