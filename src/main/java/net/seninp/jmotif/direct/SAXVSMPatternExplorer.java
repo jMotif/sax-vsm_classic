@@ -1,5 +1,6 @@
 package net.seninp.jmotif.direct;
 
+import java.io.IOException;
 import java.text.DecimalFormat;
 import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
@@ -74,35 +75,44 @@ public class SAXVSMPatternExplorer {
 
     // parsing the parameters
     //
+    // args: <train dataset>, <test dataset>, Wsize , Psize, Asize, Startegy
+    consoleLogger.info("processing parameters: " + Arrays.toString(args));
     try {
-      // args: <train dataset>, <test dataset>, Wsize , Psize, Asize, Startegy
-      consoleLogger.info("processing parameters: " + Arrays.toString(args));
-
+      // the numbers and the strategy are checked before any data are read
+      if (args.length < 6) {
+        throw new IllegalArgumentException("expected 6 arguments: train file, test file, "
+            + "window size, PAA size, alphabet size, strategy; got " + args.length);
+      }
       TRAINING_DATA = args[0];
       TEST_DATA = args[1];
-      trainData = UCRUtils.readUCRData(TRAINING_DATA);
+      WINDOW_SIZE = integerArgument(args[2], "window size");
+      PAA_SIZE = integerArgument(args[3], "PAA size");
+      ALPHABET_SIZE = integerArgument(args[4], "alphabet size");
+      try {
+        STRATEGY = NumerosityReductionStrategy.valueOf(args[5].toUpperCase());
+      }
+      catch (IllegalArgumentException e) {
+        throw new IllegalArgumentException("unknown numerosity reduction strategy " + args[5]
+            + ", expected one of " + Arrays.toString(NumerosityReductionStrategy.values()), e);
+      }
+
+      trainData = readData(TRAINING_DATA, "training");
       consoleLogger.info("trainData classes: " + trainData.size() + ", series length: "
           + trainData.entrySet().iterator().next().getValue().get(0).length);
       for (Entry<String, List<double[]>> e : trainData.entrySet()) {
         consoleLogger.info(" training class: " + e.getKey() + " series: " + e.getValue().size());
       }
 
-      testData = UCRUtils.readUCRData(TEST_DATA);
+      testData = readData(TEST_DATA, "test");
       consoleLogger.info("testData classes: " + testData.size() + ", series length: "
           + testData.entrySet().iterator().next().getValue().get(0).length);
       for (Entry<String, List<double[]>> e : testData.entrySet()) {
         consoleLogger.info(" test class: " + e.getKey() + " series: " + e.getValue().size());
       }
-
-      WINDOW_SIZE = Integer.valueOf(args[2]);
-      PAA_SIZE = Integer.valueOf(args[3]);
-      ALPHABET_SIZE = Integer.valueOf(args[4]);
-
-      STRATEGY = NumerosityReductionStrategy.valueOf(args[5].toUpperCase());
-
     }
-    catch (Exception e) {
-      System.err.println("There was parameters error....");
+    catch (IllegalArgumentException e) {
+      // one line that names the bad argument; the exit status stays -10
+      System.err.println("Error: " + e.getMessage());
       System.exit(-10);
     }
 
@@ -209,6 +219,51 @@ public class SAXVSMPatternExplorer {
   }
 
   // Reached only from main, whose params (threshold 0.01) are validated there.
+  /**
+   * Parses a numeric argument.
+   * 
+   * @param value the argument.
+   * @param name what it sets, for the message.
+   * @return the number.
+   * @throws IllegalArgumentException naming the argument if it is not an integer.
+   */
+  private static Integer integerArgument(String value, String name) {
+    try {
+      return Integer.valueOf(value);
+    }
+    catch (NumberFormatException e) {
+      throw new IllegalArgumentException(name + " must be an integer, got " + value, e);
+    }
+  }
+
+  /**
+   * Reads a UCR data file.
+   * 
+   * @param file the file.
+   * @param role "training" or "test", for the message.
+   * @return the series by class label.
+   * @throws IllegalArgumentException with the cause if the file cannot be read or holds no series.
+   */
+  private static Map<String, List<double[]>> readData(String file, String role) {
+    Map<String, List<double[]>> res;
+    try {
+      res = UCRUtils.readUCRData(file);
+    }
+    catch (IOException e) {
+      // FileNotFoundException's message already names the file
+      throw new IllegalArgumentException("cannot read the " + role + " data: " + e.getMessage(),
+          e);
+    }
+    catch (RuntimeException e) {
+      throw new IllegalArgumentException("cannot read the " + role + " data " + file + ": " + e,
+          e);
+    }
+    if (res.isEmpty()) {
+      throw new IllegalArgumentException("the " + role + " data " + file + " hold no series");
+    }
+    return res;
+  }
+
   private static double[] seriesValuesAsHeat(double[] series, String className,
       HashMap<String, HashMap<String, Double>> tfidf, Params params) throws Exception {
 

@@ -60,6 +60,29 @@ public class TestCLIOptions {
     }
   }
 
+  /**
+   * SVM-13: the classifier and the sampler need -train and -test. Without either they read a
+   * null file name and ended in a NullPointerException stack trace.
+   */
+  @Test
+  public void testMissingDataOptionIsAnErrorLine() throws Exception {
+    Class<?>[] tools = { SAXVSMClassifier.class, SAXVSMDirectSampler.class };
+    String[][] args = { { "-test", GUN_TEST }, { "-train", GUN_TRAIN },
+        { "--threshold", "0.5" } };
+    String[] message = { "Error: The following option is required: [--train_data | -train]",
+        "Error: The following option is required: [--test_data | -test]",
+        "Error: The following option is required: [--train_data | -train]" };
+    for (Class<?> main : tools) {
+      for (int i = 0; i < args.length; i++) {
+        CLIRunner.Run run = CLIRunner.run(List.of(), 60, main, args[i]);
+        String what = main.getSimpleName() + " " + String.join(" ", args[i]);
+        assertNotNull(what + " did not stop within the timeout", run.exitCode);
+        assertEquals(what, message[i], run.stderr.trim());
+        assertEquals(what + " exit code", 246, run.exitCode.intValue() & 0xFF);
+      }
+    }
+  }
+
   @Test
   public void testValidCommandLinesRun() throws Exception {
     for (Object[] tool : TOOLS) {
