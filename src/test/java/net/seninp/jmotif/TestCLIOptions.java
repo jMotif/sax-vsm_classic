@@ -41,9 +41,12 @@ public class TestCLIOptions {
 
   @Test
   public void testUnknownArgumentIsAnErrorLine() throws Exception {
-    String[][] bad = { { "--bogus", "5" }, { "stray" }, { "--threshold=0.5" }, { "--seed=7" } };
-    String[] message = { "Error: unknown option: --bogus", "Error: unexpected argument: stray",
-        "Error: unknown option: --threshold=0.5", "Error: unknown option: --seed=7" };
+    // -x: a single-dash unknown option is an option too, not a stray word
+    String[][] bad = { { "--bogus", "5" }, { "-x" }, { "stray" }, { "--threshold=0.5" },
+        { "--seed=7" } };
+    String[] message = { "Error: unknown option: --bogus", "Error: unknown option: -x",
+        "Error: unexpected argument: stray", "Error: unknown option: --threshold=0.5",
+        "Error: unknown option: --seed=7" };
     for (Object[] tool : TOOLS) {
       Class<?> main = (Class<?>) tool[0];
       for (int i = 0; i < bad.length; i++) {

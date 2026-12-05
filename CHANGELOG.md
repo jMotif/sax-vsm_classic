@@ -65,18 +65,23 @@ master cannot be mistaken for the released jar.
   exit with status -10. A threshold of 0 used to run; it is now rejected. +Inf stays allowed
   (every window becomes zeros). The default, 0.01, and results for any threshold above 0 do not
   change.
-- **Unknown options are rejected; `--help` prints the usage.** Since the tools were added (the
-  classifier and the sampler in 0.0.1, the clustering tool in 2.1.0), JCommander put every
-  argument they did not recognise into an unused list. `--bogus 5`, a stray word, or
-  `--seed=7` and `--threshold=0.5` (JCommander reads only `--seed 7`) was ignored, and the tool
-  ran on its defaults with exit status 0; with `--seed=7` the sampler drew a random seed.
-  `--help` was ignored the same way and the tool then failed on the missing data file with a
-  stack trace (the clustering tool: "The following option is required"). The classifier,
-  sampler and clustering command lines now print one line such as
-  `Error: unknown option: --bogus` or `Error: unexpected argument: stray` and exit with
-  status -10, as for the other parameter checks. An option value that does not parse, such as
-  `-w abc`, now gives the same `Error:` line instead of a stack trace. `--help` and `-h` print
-  the usage and exit 0. Valid command lines give the same output as before.
+- **Unknown options are rejected; `--help` prints the usage.** JCommander put every argument
+  the tools did not recognise into an unused list. A stray word has been ignored since the
+  tools were added (the classifier and the sampler in 0.0.1, the clustering tool in 2.1.0).
+  An unknown option such as `--bogus 5`, or `--seed=7` and `--threshold=0.5` (JCommander reads
+  only `--seed 7`), has been ignored since 0.0.4, which moved from JCommander 1.48 to 1.72;
+  1.48 rejected it with `ParameterException: Unknown option`. An ignored argument let the tool
+  run on its defaults with exit status 0; with `--seed=7` the sampler drew a random seed.
+  `--help` was ignored the same way (0.0.1 to 0.0.3 rejected it as unknown), and the tool
+  then failed on the missing data file with a stack trace (the clustering tool: "The
+  following option is required"). The classifier, sampler and clustering command lines now
+  print one line such as `Error: unknown option: --bogus` or
+  `Error: unexpected argument: stray` and exit with status -10, as for the other parameter
+  checks. Other command lines JCommander rejects now give the same `Error:` line instead of
+  `There was an error....` and a stack trace, with the same exit status -10: an option value
+  that does not parse, such as `-w abc`; an option given twice; an option without its value;
+  an `@file` that does not exist; and the clustering tool without `-train`. `--help` and `-h`
+  print the usage and exit 0. Valid command lines give the same output as before.
 
 ### Fixed
 - **Test classes missing from training.** `SAXVSMEvaluator.evaluate` (and so the classifier),
