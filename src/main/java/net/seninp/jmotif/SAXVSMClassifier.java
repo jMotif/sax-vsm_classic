@@ -13,6 +13,7 @@ import net.seninp.jmotif.text.Params;
 import net.seninp.util.StackTrace;
 import net.seninp.util.UCRUtils;
 import com.beust.jcommander.JCommander;
+import com.beust.jcommander.ParameterException;
 
 /**
  * This implements a classifier.
@@ -45,6 +46,10 @@ public class SAXVSMClassifier {
       }
 
       jct.parse(args);
+      if (params.help) {
+        jct.usage();
+        return;
+      }
 
       StringBuffer sb = new StringBuffer(1024);
       sb.append("SAX-VSM Classifier").append(CR);
@@ -72,6 +77,11 @@ public class SAXVSMClassifier {
         consoleLogger.info(" test class: " + e.getKey() + " series: " + e.getValue().size());
       }
 
+    }
+    catch (ParameterException e) {
+      // an unknown option or an option value that does not parse: one line, no stack trace
+      System.err.println("Error: " + e.getMessage());
+      System.exit(-10);
     }
     catch (Exception e) {
       System.err.println("There was an error...." + StackTrace.toString(e));

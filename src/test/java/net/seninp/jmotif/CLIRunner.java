@@ -64,7 +64,11 @@ public final class CLIRunner {
     cmd.addAll(Arrays.asList(args));
     File out = dir.resolve("stdout").toFile();
     File err = dir.resolve("stderr").toFile();
-    Process p = new ProcessBuilder(cmd).redirectOutput(out).redirectError(err).start();
+    ProcessBuilder pb = new ProcessBuilder(cmd).redirectOutput(out).redirectError(err);
+    // the JVM prints "Picked up ..." on stderr when either is set, and tests compare stderr
+    pb.environment().remove("JAVA_TOOL_OPTIONS");
+    pb.environment().remove("JDK_JAVA_OPTIONS");
+    Process p = pb.start();
     Integer code = null;
     if (p.waitFor(timeoutSeconds, TimeUnit.SECONDS)) {
       code = p.exitValue();

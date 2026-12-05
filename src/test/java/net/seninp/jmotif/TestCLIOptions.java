@@ -1,0 +1,84 @@
+package net.seninp.jmotif;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+import org.junit.Test;
+import net.seninp.jmotif.cluster.SAXVSMClusteringCLI;
+import net.seninp.jmotif.direct.SAXVSMDirectSampler;
+
+/**
+ * The classifier, sampler and clustering command lines, run in a child JVM: an argument they do
+ * not know prints one Error: line and exits -10; --help prints the usage and exits 0. Before,
+ * JCommander put unknown arguments into an unused list and the tools ran on their defaults.
+ */
+public class TestCLIOptions {
+
+  private static final String GUN_TRAIN = "src/resources/data/Gun_Point/Gun_Point_TRAIN";
+  private static final String GUN_TEST = "src/resources/data/Gun_Point/Gun_Point_TEST";
+  private static final String CBF_TRAIN = "src/resources/data/cbf/CBF_TRAIN";
+
+  /** A valid command line for each tool; each runs in a few seconds and exits 0. */
+  private static final Object[][] TOOLS = {
+      { SAXVSMClassifier.class,
+          new String[] { "-train", GUN_TRAIN, "-test", GUN_TEST, "-w", "33", "-p", "17", "-a",
+              "15" } },
+      { SAXVSMDirectSampler.class,
+          new String[] { "-train", GUN_TRAIN, "-test", GUN_TEST, "-wmin", "30", "-wmax", "40",
+              "-pmin", "4", "-pmax", "6", "-amin", "3", "-amax", "4", "-i", "1", "--seed",
+              "7" } },
+      { SAXVSMClusteringCLI.class, new String[] { "-train", CBF_TRAIN, "-k", "3" } } };
+
+  private static CLIRunner.Run run(Class<?> main, String[] valid, String... extra)
+      throws Exception {
+    List<String> args = new ArrayList<String>(Arrays.asList(valid));
+    args.addAll(Arrays.asList(extra));
+    return CLIRunner.run(List.of(), 120, main, args.toArray(new String[args.size()]));
+  }
+
+  @Test
+  public void testUnknownArgumentIsAnErrorLine() throws Exception {
+    String[][] bad = { { "--bogus", "5" }, { "stray" }, { "--threshold=0.5" }, { "--seed=7" } };
+    String[] message = { "Error: unknown option: --bogus", "Error: unexpected argument: stray",
+        "Error: unknown option: --threshold=0.5", "Error: unknown option: --seed=7" };
+    for (Object[] tool : TOOLS) {
+      Class<?> main = (Class<?>) tool[0];
+      for (int i = 0; i < bad.length; i++) {
+        CLIRunner.Run run = run(main, (String[]) tool[1], bad[i]);
+        String what = main.getSimpleName() + " " + String.join(" ", bad[i]);
+        assertNotNull(what + " did not stop within the timeout", run.exitCode);
+        assertEquals(what, message[i], run.stderr.trim());
+        // exit -10: 246 on Linux and macOS, -10 on Windows
+        assertEquals(what + " exit code", 246, run.exitCode.intValue() & 0xFF);
+      }
+    }
+  }
+
+  @Test
+  public void testValidCommandLinesRun() throws Exception {
+    for (Object[] tool : TOOLS) {
+      CLIRunner.Run run = run((Class<?>) tool[0], (String[]) tool[1]);
+      assertEquals(((Class<?>) tool[0]).getSimpleName() + ": " + run.stderr, Integer.valueOf(0),
+          run.exitCode);
+    }
+  }
+
+  @Test
+  public void testHelpPrintsTheUsage() throws Exception {
+    for (Object[] tool : TOOLS) {
+      Class<?> main = (Class<?>) tool[0];
+      for (String help : new String[] { "--help", "-h" }) {
+        CLIRunner.Run run = CLIRunner.run(List.of(), 60, main, help);
+        String what = main.getSimpleName() + " " + help;
+        assertEquals(what + ": " + run.stderr, Integer.valueOf(0), run.exitCode);
+        assertTrue(what + ": " + run.stdout, run.stdout.get(0).startsWith("Usage: "));
+        assertTrue(what + ": " + run.stdout, run.stdout.contains("    --help, -h"));
+        assertEquals(what, "", run.stderr);
+      }
+    }
+  }
+
+}

@@ -2,6 +2,7 @@ package net.seninp.jmotif.direct;
 
 import java.util.ArrayList;
 import java.util.List;
+import net.seninp.jmotif.UnknownArgumentValidator;
 import net.seninp.jmotif.sax.alphabet.NormalAlphabet;
 import com.beust.jcommander.Parameter;
 
@@ -23,8 +24,11 @@ public class SAXVSMDirectSamplerParams {
 
   // general setup
   //
-  @Parameter
+  @Parameter(validateWith = UnknownArgumentValidator.class)
   public List<String> parameters = new ArrayList<String>();
+
+  @Parameter(names = { "--help", "-h" }, help = true, description = "Print this usage text")
+  public boolean help;
 
   // datasets
   //

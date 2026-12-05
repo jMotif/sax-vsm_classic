@@ -16,6 +16,7 @@ import net.seninp.util.UCRUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.beust.jcommander.JCommander;
+import com.beust.jcommander.ParameterException;
 
 /**
  * Command-line entry point for unsupervised SAX-VSM clustering.
@@ -47,6 +48,11 @@ public final class SAXVSMClusteringCLI {
         return -10;
       }
       jct.parse(args);
+      if (cli.help) {
+        jct.setProgramName("SAXVSMClusteringCLI");
+        jct.usage();
+        return 0;
+      }
       Map<String, List<double[]>> train = readTrain();
       Params params = cliParams();
       try {
@@ -65,6 +71,11 @@ public final class SAXVSMClusteringCLI {
         System.out.println("newick: (" + result.newick + ")");
       }
       return 0;
+    }
+    catch (ParameterException e) {
+      // an unknown option or an option value that does not parse: one line, no stack trace
+      System.err.println("Error: " + e.getMessage());
+      return -10;
     }
     catch (Exception e) {
       System.err.println("There was an error...." + StackTrace.toString(e));
