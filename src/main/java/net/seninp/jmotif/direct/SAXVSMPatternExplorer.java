@@ -218,7 +218,6 @@ public class SAXVSMPatternExplorer {
 
   }
 
-  // Reached only from main, whose params (threshold 0.01) are validated there.
   /**
    * Parses a numeric argument.
    * 
@@ -264,6 +263,7 @@ public class SAXVSMPatternExplorer {
     return res;
   }
 
+  // Reached only from main, whose params (threshold 0.01) are validated there.
   private static double[] seriesValuesAsHeat(double[] series, String className,
       HashMap<String, HashMap<String, Double>> tfidf, Params params) throws Exception {
 

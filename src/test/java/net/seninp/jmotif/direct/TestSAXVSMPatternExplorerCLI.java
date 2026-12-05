@@ -47,7 +47,7 @@ public class TestSAXVSMPatternExplorerCLI {
   @Test
   public void testParameterErrorsNameTheirCause() throws Exception {
     String strategies = Arrays.toString(NumerosityReductionStrategy.values());
-    String[][] args = { {}, { TRAIN, TEST, "33", "17" },
+    String[][] args = { {}, { TRAIN, TEST, "33", "17" }, { TRAIN, TEST, "33", "17", "15" },
         { TRAIN, TEST, "x", "17", "15", "EXACT" }, { TRAIN, TEST, "33", "17.5", "15", "EXACT" },
         { TRAIN, TEST, "33", "17", "fifteen", "EXACT" }, { TRAIN, TEST, "33", "17", "15", "FOO" },
         // the numbers are checked before the data are read
@@ -57,6 +57,8 @@ public class TestSAXVSMPatternExplorerCLI {
             + " strategy; got 0",
         "Error: expected 6 arguments: train file, test file, window size, PAA size, alphabet size,"
             + " strategy; got 4",
+        "Error: expected 6 arguments: train file, test file, window size, PAA size, alphabet size,"
+            + " strategy; got 5",
         "Error: window size must be an integer, got x",
         "Error: PAA size must be an integer, got 17.5",
         "Error: alphabet size must be an integer, got fifteen",
