@@ -82,6 +82,22 @@ public class TestSAXVSMCVErrorFunction {
   }
 
   @Test
+  public void testThresholdNotAboveZeroIsRejected() throws Exception {
+    Map<String, List<double[]>> data = UCRUtils.readUCRData(DATA[1]);
+    // threshold 0 used to be accepted: a flat window was divided by its zero SD
+    for (double t : new double[] { 0.0, -0.01, Double.NaN }) {
+      IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+          () -> new SAXVSMCVErrorFunction(data, 1, t, NumerosityReductionStrategy.EXACT));
+      assertEquals("SAX normalization threshold must be > 0, got " + t, e.getMessage());
+    }
+    for (double t : new double[] { 0.01, Double.POSITIVE_INFINITY }) {
+      double err = new SAXVSMCVErrorFunction(data, 1, t, NumerosityReductionStrategy.EXACT)
+          .valueAt(Point.at(30, 4, 3));
+      assertTrue(t + ": " + err, err >= 0 && err <= 1);
+    }
+  }
+
+  @Test
   public void testInvalidPointIsRejected() throws Exception {
     // Gun_Point series have 150 points
     Map<String, List<double[]>> data = UCRUtils.readUCRData(DATA[1]);

@@ -1,6 +1,7 @@
 package net.seninp.jmotif.text;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 import java.io.IOException;
@@ -222,5 +223,34 @@ public class TestTextProcessor {
       assertEquals(freq, bag.getInternalWords().get(word).get());
     }
 
+  }
+
+  /**
+   * The word-bag methods reject a normalization threshold that is not above 0.
+   */
+  @Test
+  public void testThresholdNotAboveZeroIsRejected() throws SAXException {
+    double[] flat = new double[40];
+    Map<String, List<double[]>> data = Map.of("1", List.of(flat));
+    for (double t : new double[] { 0.0, -0.01, Double.NaN }) {
+      // at 0 the flat windows used to be divided by their zero SD and gave a bag of NaN words
+      Params p = new Params(20, 4, 4, t, NumerosityReductionStrategy.NONE);
+      String expected = "SAX normalization threshold must be > 0, got " + t;
+      assertEquals(expected, assertThrows(IllegalArgumentException.class,
+          () -> tp.seriesToWordBag("flat", flat, p)).getMessage());
+      assertEquals(expected, assertThrows(IllegalArgumentException.class,
+          () -> tp.labeledSeries2WordBags(data, p)).getMessage());
+      assertEquals(expected, assertThrows(IllegalArgumentException.class,
+          () -> tp.perSeriesWordBags(data, p)).getMessage());
+      assertEquals(expected, assertThrows(IllegalArgumentException.class,
+          () -> tp.classify("1", flat, new HashMap<String, HashMap<String, Double>>(), p))
+          .getMessage());
+    }
+    // a flat window below the threshold becomes zeros, which PAA 4 and alphabet 4 map to "cccc"
+    for (double t : new double[] { 0.01, Double.POSITIVE_INFINITY }) {
+      WordBag bag = tp.seriesToWordBag("flat", flat,
+          new Params(20, 4, 4, t, NumerosityReductionStrategy.NONE));
+      assertEquals(String.valueOf(t), Map.of("cccc", 21), bag.getWords());
+    }
   }
 }

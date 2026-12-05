@@ -53,6 +53,18 @@ master cannot be mistaken for the released jar.
   runtime class path next to its own SLF4J provider. It is now optional: consumers see only
   jmotif-sax, slf4j-api and jcommander, and choose their own provider. The fat jar still bundles
   Logback and logs as before.
+- **The normalization threshold must be above 0.** Through 2.1.2 nothing checked `--threshold`
+  or `Params`' threshold. jmotif-sax z-normalizes a window only if its standard deviation is not
+  below the threshold, so at 0, a negative value or NaN a flat window passed that test and was
+  divided by its zero standard deviation; the NaN values became a SAX word with no error or
+  warning. The parameter check added earlier in this release (see Fixed) still let 0 through.
+  `Params.validate`, the `SAXVSMCVErrorFunction` constructors and the `TextProcessor` word-bag
+  methods (`seriesToWordBag`, `labeledSeries2WordBags`, `perSeriesWordBags`, `classify` on a
+  series) now throw `IllegalArgumentException` ("SAX normalization threshold must be > 0, got
+  0.0"), and the classifier, sampler and clustering command lines print an `Error:` line and
+  exit with status -10. A threshold of 0 used to run; it is now rejected. +Inf stays allowed
+  (every window becomes zeros). The default, 0.01, and results for any threshold above 0 do not
+  change.
 
 ### Fixed
 - **Test classes missing from training.** `SAXVSMEvaluator.evaluate` (and so the classifier),
@@ -75,8 +87,9 @@ master cannot be mistaken for the released jar.
   no warning, a PAA size above the window or an alphabet size outside 2–20 ended the classifier
   with a stack trace, and the CV function returned `Double.MAX_VALUE` for the alphabet.
   `Params.validate` now checks window 2 to the series length, PAA 1 to the window, alphabet 2 to
-  20 and threshold at least 0. `SAXVSMEvaluator.evaluate` and `SAXVSMCVErrorFunction.valueAt`
-  throw `IllegalArgumentException`; the classifier, sampler, clustering and pattern-explorer
+  20 and threshold above 0 (this entry first said "at least 0"; see Changed).
+  `SAXVSMEvaluator.evaluate` and `SAXVSMCVErrorFunction.valueAt` throw
+  `IllegalArgumentException`; the classifier, sampler, clustering and pattern-explorer
   command lines print one `Error:` line and exit with status -10 (246 in a shell). The sampler
   checks its search ranges the same way; a PAA range reaching above the window range stays
   allowed, and the CV function still gives such points error 1.0. Other errors, such as a

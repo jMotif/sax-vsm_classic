@@ -94,6 +94,39 @@ public class TestSAXVSMClusteringCLI {
   }
 
   @Test
+  public void thresholdNotAboveZeroIsRejected() {
+    // threshold 0 used to be accepted: a flat window was divided by its zero SD
+    String[][] cases = { { "0", "0.0" }, { "-0.01", "-0.01" }, { "NaN", "NaN" } };
+    for (String[] c : cases) {
+      PrintStream err = System.err;
+      ByteArrayOutputStream captured = new ByteArrayOutputStream();
+      System.setErr(new PrintStream(captured, true, StandardCharsets.UTF_8));
+      try {
+        assertEquals(c[0], -10, SAXVSMClusteringCLI.run(new String[] { "-train",
+            "src/resources/data/cbf/CBF_TRAIN", "--threshold", c[0] }));
+      }
+      finally {
+        System.setErr(err);
+      }
+      assertEquals("Error: SAX normalization threshold must be > 0, got " + c[1],
+          captured.toString(StandardCharsets.UTF_8).trim());
+    }
+  }
+
+  @Test
+  public void smallPositiveThresholdIsAccepted() {
+    PrintStream out = System.out;
+    System.setOut(new PrintStream(new ByteArrayOutputStream(), true, StandardCharsets.UTF_8));
+    try {
+      assertEquals(0, SAXVSMClusteringCLI.run(new String[] { "-train",
+          "src/resources/data/cbf/CBF_TRAIN", "--threshold", "0.01" }));
+    }
+    finally {
+      System.setOut(out);
+    }
+  }
+
+  @Test
   public void malformedDataFileReportsItsError() throws Exception {
     Path file = Files.createTempFile("sax-vsm-bad", ".txt");
     Files.writeString(file, "1 0.5 1.2.3 0.7\n");

@@ -208,6 +208,7 @@ public class SAXVSMPatternExplorer {
 
   }
 
+  // Reached only from main, whose params (threshold 0.01) are validated there.
   private static double[] seriesValuesAsHeat(double[] series, String className,
       HashMap<String, HashMap<String, Double>> tfidf, Params params) throws Exception {
 
@@ -246,6 +247,7 @@ public class SAXVSMPatternExplorer {
 
   }
 
+  // Reached only from main, whose params (threshold 0.01) are validated there.
   private static Map<Integer, Integer[]> getPatternLocationsForTheClass(String className,
       Map<String, List<double[]>> trainData, String pattern, Params params)
       throws IndexOutOfBoundsException, Exception {

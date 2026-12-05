@@ -112,9 +112,21 @@ public class Params {
       throw new IllegalArgumentException(
           "SAX alphabet size " + alphabetSize + " must be between 2 and " + maxAlphabet);
     }
-    if (!(nThreshold >= 0)) {
+    checkThreshold(nThreshold);
+  }
+
+  /**
+   * Checks a z-normalization threshold. A window whose standard deviation is below the threshold
+   * becomes zeros; at 0 or below, a flat window passes that test and is divided by its zero
+   * standard deviation. +Inf is allowed: every window becomes zeros.
+   *
+   * @param threshold the threshold.
+   * @throws IllegalArgumentException if threshold is 0, negative or NaN.
+   */
+  public static void checkThreshold(double threshold) {
+    if (!(threshold > 0)) {
       throw new IllegalArgumentException(
-          "SAX normalization threshold " + nThreshold + " must be at least 0");
+          "SAX normalization threshold must be > 0, got " + threshold);
     }
   }
 

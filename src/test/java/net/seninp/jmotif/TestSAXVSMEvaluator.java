@@ -55,8 +55,10 @@ public class TestSAXVSMEvaluator {
         { 1, 1, 6, 0.01, "SAX window size 1" }, { 60, 61, 6, 0.01, "SAX PAA size 61" },
         { 60, 0, 6, 0.01, "SAX PAA size 0" }, { 60, 8, 1, 0.01, "SAX alphabet size 1" },
         { 60, 8, 21, 0.01, "SAX alphabet size 21" },
-        { 60, 8, 6, -0.5, "SAX normalization threshold -0.5" },
-        { 60, 8, 6, Double.NaN, "SAX normalization threshold NaN" } };
+        { 60, 8, 6, 0.0, "SAX normalization threshold must be > 0, got 0.0" },
+        { 60, 8, 6, -0.01, "SAX normalization threshold must be > 0, got -0.01" },
+        { 60, 8, 6, -0.5, "SAX normalization threshold must be > 0, got -0.5" },
+        { 60, 8, 6, Double.NaN, "SAX normalization threshold must be > 0, got NaN" } };
     for (Object[] c : cases) {
       Params p = new Params((Integer) c[0], (Integer) c[1], (Integer) c[2], (Double) c[3],
           NumerosityReductionStrategy.EXACT);
@@ -65,10 +67,11 @@ public class TestSAXVSMEvaluator {
       assertTrue(e.getMessage(), e.getMessage().startsWith((String) c[4]));
     }
     // the bounds themselves are accepted: a window spanning the whole series, a PAA size equal to
-    // the window, the largest alphabet, a zero threshold
+    // the window, the largest alphabet; a threshold of +Inf (every window becomes zeros)
     for (Params p : new Params[] { new Params(128, 8, 6, 0.01, NumerosityReductionStrategy.EXACT),
-        new Params(2, 2, 2, 0.0, NumerosityReductionStrategy.EXACT),
-        new Params(60, 8, 20, 0.01, NumerosityReductionStrategy.EXACT) }) {
+        new Params(2, 2, 2, 0.01, NumerosityReductionStrategy.EXACT),
+        new Params(60, 8, 20, 0.01, NumerosityReductionStrategy.EXACT),
+        new Params(60, 8, 6, Double.POSITIVE_INFINITY, NumerosityReductionStrategy.EXACT) }) {
       assertEquals(p.toString(), 900, SAXVSMEvaluator.evaluate(train, test, p).getTotal());
     }
   }
