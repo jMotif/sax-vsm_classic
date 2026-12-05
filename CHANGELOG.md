@@ -110,12 +110,12 @@ master cannot be mistaken for the released jar.
   loading and print one line that names the file, such as `Error: the training data
   train.txt: unable to impute NaN: all 150 values of the series are NaN`, and exit with status
   -10, before they check the SAX parameters against the series. The new `SAXVSMEvaluator.requireImputable` does that check
-  for library callers. (This entry first said that the classifier, sampler and clustering tool
-  end with a stack trace; that changed before release.) No release replaced NaN: in 1.1.0, 2.0.0 and 2.1.2 on Maven Central
+  for library callers. No release replaced NaN: in 1.1.0, 2.0.0 and 2.1.2 on Maven Central
   every window that held a NaN became a word of the first letter only (`aaaa`), and a series
-  of NaN only gave the bag `{aaaa=1}`. On Gun_Point with ten NaN in every series (w = 33, PAA
-  17, alphabet 15, no numerosity reduction) the classifier reported error 0.07333; it now
-  reports 0.02, the error of the imputed data. **Results change** for every series that holds
+  of NaN only gave that one word for every window (the bag `{aaaa=1}` with EXACT numerosity
+  reduction). On Gun_Point with ten NaN in every series (w = 33, PAA 17, alphabet 15, no
+  numerosity reduction) the classifier reported error 0.07333 in 2.0.0 to 2.1.2 and on master,
+  and 0.04667 in 1.1.0; it now reports 0.02, the error of the imputed data. **Results change** for every series that holds
   a NaN. Series without NaN give the same results as before: 336 library calls over 48
   settings and 85 command-line runs were byte-identical, apart from the sampler's elapsed-time
   line. None of the 50 data sets in the UCR accuracy table holds a NaN, so the table does not
