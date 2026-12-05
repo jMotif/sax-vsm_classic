@@ -42,6 +42,8 @@ public final class SAXVSMClusteringCLI {
     try {
       SAXVSMClusteringParams cli = new SAXVSMClusteringParams();
       JCommander jct = new JCommander(cli);
+      // an argument that starts with @ is taken literally, not read as a file of arguments
+      jct.setExpandAtSign(false);
       if (args.length == 0) {
         jct.setProgramName("SAXVSMClusteringCLI");
         jct.usage();

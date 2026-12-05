@@ -116,17 +116,19 @@ public class Params {
   }
 
   /**
-   * Checks a z-normalization threshold. A window whose standard deviation is below the threshold
-   * becomes zeros; at 0 or below, a flat window passes that test and is divided by its zero
-   * standard deviation. +Inf is allowed: every window becomes zeros.
+   * Checks a z-normalization threshold: it must be finite and above 0. A window whose standard
+   * deviation is below the threshold becomes zeros; at 0 or below, a flat window passes that test
+   * and is divided by its zero standard deviation, and at +Inf every window becomes zeros. Every
+   * rejected value gets the same message.
    *
    * @param threshold the threshold.
-   * @throws IllegalArgumentException if threshold is 0, negative or NaN.
+   * @throws IllegalArgumentException if threshold is 0, negative, NaN or infinite.
    */
   public static void checkThreshold(double threshold) {
-    if (!(threshold > 0)) {
+    // !(t > 0) rather than t <= 0, so that NaN is rejected too
+    if (!(threshold > 0) || Double.isInfinite(threshold)) {
       throw new IllegalArgumentException(
-          "SAX normalization threshold must be > 0, got " + threshold);
+          "SAX normalization threshold must be finite and > 0, got " + threshold);
     }
   }
 

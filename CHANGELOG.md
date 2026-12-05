@@ -53,18 +53,24 @@ master cannot be mistaken for the released jar.
   runtime class path next to its own SLF4J provider. It is now optional: consumers see only
   jmotif-sax, slf4j-api and jcommander, and choose their own provider. The fat jar still bundles
   Logback and logs as before.
-- **The normalization threshold must be above 0.** Through 2.1.2 nothing checked `--threshold`
-  or `Params`' threshold. jmotif-sax z-normalizes a window only if its standard deviation is not
-  below the threshold, so at 0, a negative value or NaN a flat window passed that test and was
-  divided by its zero standard deviation; the NaN values became a SAX word with no error or
-  warning. The parameter check added earlier in this release (see Fixed) still let 0 through.
+- **The normalization threshold must be finite and above 0.** Through 2.1.2 nothing checked
+  `--threshold` or `Params`' threshold. jmotif-sax z-normalizes a window only if its standard
+  deviation is not below the threshold, so at 0, a negative value or NaN a flat window passed
+  that test and was divided by its zero standard deviation; the NaN values became a SAX word
+  with no error or warning. At +Inf every window became zeros, one word per series: in 1.1.0
+  and 2.1.2 on Maven Central the classifier reported error 1.00 on Gun_Point with exit status
+  0. The parameter check added earlier in this release (see Fixed) still let 0 through.
   `Params.validate`, the `SAXVSMCVErrorFunction` constructors and the `TextProcessor` word-bag
   methods (`seriesToWordBag`, `labeledSeries2WordBags`, `perSeriesWordBags`, `classify` on a
-  series) now throw `IllegalArgumentException` ("SAX normalization threshold must be > 0, got
-  0.0"), and the classifier, sampler and clustering command lines print an `Error:` line and
-  exit with status -10. A threshold of 0 used to run; it is now rejected. +Inf stays allowed
-  (every window becomes zeros). The default, 0.01, and results for any threshold above 0 do not
-  change.
+  series) now throw `IllegalArgumentException` with one message for every rejected value (0, a
+  negative value, NaN, +Inf, -Inf): "SAX normalization threshold must be finite and > 0, got
+  Infinity". The classifier, sampler and clustering command lines print it as an `Error:` line
+  (the sampler: `--threshold: the normalization threshold must be finite and > 0, got
+  Infinity`) and exit with status -10. Thresholds of 0 and +Inf used to run; both are now
+  rejected. This entry first said that +Inf stays allowed and quoted the message without
+  "finite"; neither text was released (ruling of 2026-12-05: the threshold must be finite, with
+  the same message as jmotif-sax, jmotif-R and saxpy). The default, 0.01, and results for any
+  finite threshold above 0 do not change.
 - **`TextProcessor.seriesToWordBag` checks the SAX parameters** (SVM-8). From 0.0.1 through 2.1.2
   it checked none of them (this release added the threshold check, see above). In those
   releases a window longer than the series gave an empty bag, window 1 a bag of one-letter
@@ -79,6 +85,53 @@ master cannot be mistaken for the released jar.
   `perSeriesWordBags` and `classify` on a series go through it and throw the same. The
   evaluator, the CV function, the vote and the command lines check the parameters against the
   shortest series first, so their results do not change.
+- **Callers that catch `SAXException` around `seriesToWordBag`** (ruling of 2026-12-05: the
+  method keeps the `IllegalArgumentException` above). In 2.1.2, as in 1.1.0 and 2.0.0 on Maven
+  Central, a PAA size above the window threw `SAXException` ("PAA size can't be greater than
+  the timeseries size.") and an alphabet size outside 2–20 threw `SAXException` ("Invalid
+  alphabet size."). Both now throw `IllegalArgumentException`, which a `catch (SAXException e)`
+  does not catch. Such code must catch `IllegalArgumentException` too, or call
+  `params.validate(series.length)` before converting. The same holds for
+  `labeledSeries2WordBags`, `perSeriesWordBags` and `classify` on a series.
+- **NaN values are imputed** (ruling of 2026-12-05). `TextProcessor.seriesToWordBag` replaces
+  the NaN values of its series by linear interpolation before any other work, with the new
+  `TextProcessor.interpolateNaN`. A run of NaN between the valid values at `i0` and `i1` gets
+  `x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)` at each `k`, evaluated in that order in
+  double precision; NaN before the first valid value take that value, and NaN after the last
+  valid value take that one. jmotif-sax, jmotif-R and saxpy use the same expression. The
+  caller's array is not modified, and infinite values are kept. Every entry point that takes
+  series goes through it: `labeledSeries2WordBags`, `perSeriesWordBags`, `classify` on a series,
+  `SAXVSMEvaluator.evaluate`, `SAXVSMCVErrorFunction`, `SAXVSMClustering.seriesTfidf`, the
+  `--ensemble` vote, and so the classifier, sampler and clustering command lines. The pattern
+  explorer imputes the series it reads, before its own z-normalization, and prints them
+  imputed. A series of NaN only now throws
+  `IllegalArgumentException` (`unable to impute NaN: all 150 values of the series are NaN`):
+  the pattern explorer prints an `Error:` line that names the file and exits -10; the
+  classifier, sampler and clustering tools end with its stack trace, as for other data errors
+  found after loading. No release replaced NaN: in 1.1.0, 2.0.0 and 2.1.2 on Maven Central
+  every window that held a NaN became a word of the first letter only (`aaaa`), and a series
+  of NaN only gave the bag `{aaaa=1}`. On Gun_Point with ten NaN in every series (w = 33, PAA
+  17, alphabet 15, no numerosity reduction) the classifier reported error 0.07333; it now
+  reports 0.02, the error of the imputed data. **Results change** for every series that holds
+  a NaN. Series without NaN give the same results as before: 336 library calls over 48
+  settings and 85 command-line runs were byte-identical, apart from the sampler's elapsed-time
+  line. None of the 50 data sets in the UCR accuracy table holds a NaN, so the table does not
+  change. `interpolateNaN` will be replaced by jmotif-sax's `TSProcessor.interpolateNaN` once
+  the jmotif-sax dependency moves to a release that has it.
+- **`-train` and `-test` are JCommander required options** (ruling of 2026-12-05). The
+  classifier and the sampler checked them after parsing, with a helper (`RequiredOption`, added
+  earlier in this release and now removed) chosen so that the usage text would not change. They
+  now declare `required = true`, as the clustering tool does for `-train`: the `--help` text
+  marks both options with `*`, and a run without either names both, `Error: The following
+  options are required: [--train_data | -train], [--test_data | -test]` (JCommander picks the
+  order). The exit status stays -10.
+- **Arguments that start with `@` are taken literally** (ruling of 2026-12-05). JCommander read
+  `@file` as a file of arguments in the classifier and the sampler since 0.0.1 and in the
+  clustering tool since 2.1.0: in 1.1.0 and 2.1.2 on Maven Central, `SAXVSMClassifier
+  @args.txt` read its options from `args.txt` and classified. All three now turn that off:
+  `@args.txt` prints `Error: unexpected argument: @args.txt` and exits -10, and `-train @data`
+  reads a file named `@data`. The pattern explorer takes positional arguments and never
+  expanded them.
 - **Unknown options are rejected; `--help` prints the usage.** JCommander put every argument
   the tools did not recognise into an unused list. A stray word has been ignored since the
   tools were added (the classifier and the sampler in 0.0.1, the clustering tool in 2.1.0).
@@ -94,7 +147,8 @@ master cannot be mistaken for the released jar.
   checks. Other command lines JCommander rejects now give the same `Error:` line instead of
   `There was an error....` and a stack trace, with the same exit status -10: an option value
   that does not parse, such as `-w abc`; an option given twice; an option without its value;
-  an `@file` that does not exist; and the clustering tool without `-train`. `--help` and `-h`
+  an `@file` that does not exist (now an unexpected argument; see above); and the clustering
+  tool without `-train`. `--help` and `-h`
   print the usage and exit 0. Valid command lines give the same output as before.
 
 ### Fixed
@@ -118,7 +172,8 @@ master cannot be mistaken for the released jar.
   no warning, a PAA size above the window or an alphabet size outside 2–20 ended the classifier
   with a stack trace, and the CV function returned `Double.MAX_VALUE` for the alphabet.
   `Params.validate` now checks window 2 to the series length, PAA 1 to the window, alphabet 2 to
-  20 and threshold above 0 (this entry first said "at least 0"; see Changed).
+  20 and threshold finite and above 0 (this entry first said "at least 0", then "above 0";
+  see Changed).
   `SAXVSMEvaluator.evaluate` and `SAXVSMCVErrorFunction.valueAt` throw
   `IllegalArgumentException`; the classifier, sampler, clustering and pattern-explorer
   command lines print one `Error:` line and exit with status -10 (246 in a shell). The sampler
@@ -131,7 +186,8 @@ master cannot be mistaken for the released jar.
   its parameter banner first. Both tools now print one line,
   `Error: The following option is required: [--train_data | -train]` (or
   `[--test_data | -test]`), as the clustering tool does, and exit with status -10 before
-  reading any data. The `--help` text does not change.
+  reading any data. This entry first said that the `--help` text does not change; it now
+  marks both options with `*` (see Changed).
 - **Pattern-explorer parameter errors name their cause** (SVM-13). In every release since 0.0.1,
   `SAXVSMPatternExplorer` printed only `There was parameters error....` for any bad argument.
   It now prints one `Error:` line: fewer than six arguments, a window, PAA or alphabet size that

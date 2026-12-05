@@ -236,12 +236,13 @@ public class SAXVSMPatternExplorer {
   }
 
   /**
-   * Reads a UCR data file.
-   * 
+   * Reads a UCR data file and replaces NaN values with TextProcessor.interpolateNaN.
+   *
    * @param file the file.
    * @param role "training" or "test", for the message.
    * @return the series by class label.
-   * @throws IllegalArgumentException with the cause if the file cannot be read or holds no series.
+   * @throws IllegalArgumentException with the cause if the file cannot be read, holds no series,
+   *         or holds a series of NaN only.
    */
   private static Map<String, List<double[]>> readData(String file, String role) {
     Map<String, List<double[]>> res;
@@ -260,10 +261,23 @@ public class SAXVSMPatternExplorer {
     if (res.isEmpty()) {
       throw new IllegalArgumentException("the " + role + " data " + file + " hold no series");
     }
+    // the heat and pattern-location helpers z-normalize the series themselves
+    for (List<double[]> series : res.values()) {
+      for (int i = 0; i < series.size(); i++) {
+        try {
+          series.set(i, TextProcessor.interpolateNaN(series.get(i)));
+        }
+        catch (IllegalArgumentException e) {
+          throw new IllegalArgumentException(
+              "the " + role + " data " + file + ": " + e.getMessage(), e);
+        }
+      }
+    }
     return res;
   }
 
-  // Reached only from main, whose params (threshold 0.01) are validated there.
+  // Reached only from main, whose params (threshold 0.01) are validated there and whose series
+  // readData imputed.
   private static double[] seriesValuesAsHeat(double[] series, String className,
       HashMap<String, HashMap<String, Double>> tfidf, Params params) throws Exception {
 
@@ -302,7 +316,8 @@ public class SAXVSMPatternExplorer {
 
   }
 
-  // Reached only from main, whose params (threshold 0.01) are validated there.
+  // Reached only from main, whose params (threshold 0.01) are validated there and whose series
+  // readData imputed.
   private static Map<Integer, Integer[]> getPatternLocationsForTheClass(String className,
       Map<String, List<double[]>> trainData, String pattern, Params params)
       throws IndexOutOfBoundsException, Exception {

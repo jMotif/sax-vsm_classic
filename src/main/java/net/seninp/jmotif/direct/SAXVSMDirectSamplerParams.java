@@ -32,10 +32,12 @@ public class SAXVSMDirectSamplerParams {
 
   // datasets
   //
-  @Parameter(names = { "--train_data", "-train" }, description = "The input file name")
+  @Parameter(names = { "--train_data", "-train" }, required = true,
+      description = "The input file name")
   public static String TRAIN_FILE;
 
-  @Parameter(names = { "--test_data", "-test" }, description = "The input file name")
+  @Parameter(names = { "--test_data", "-test" }, required = true,
+      description = "The input file name")
   public static String TEST_FILE;
 
   // discretization parameter ranges
@@ -58,7 +60,7 @@ public class SAXVSMDirectSamplerParams {
   @Parameter(names = { "--alphabet_size_max", "-amax" }, description = "max SAX alphabet size")
   public static int SAX_ALPHABET_SIZE_MAX = 5;
 
-  @Parameter(names = "--threshold", description = "SAX normalization threshold, above 0")
+  @Parameter(names = "--threshold", description = "SAX normalization threshold, finite and above 0")
   public static double SAX_NORM_THRESHOLD = 0.01;
 
   @Parameter(names = "--hold_out", description = "CV hold out number")
@@ -99,9 +101,10 @@ public class SAXVSMDirectSamplerParams {
     int maxAlphabet = new NormalAlphabet().getMaxSize();
     range("alphabet size", "-amin", SAX_ALPHABET_SIZE_MIN, "-amax", SAX_ALPHABET_SIZE_MAX, 2,
         maxAlphabet, String.valueOf(maxAlphabet));
-    if (!(SAX_NORM_THRESHOLD > 0)) {
-      throw new IllegalArgumentException(
-          "--threshold: the normalization threshold must be > 0, got " + SAX_NORM_THRESHOLD);
+    // !(t > 0) rather than t <= 0, so that NaN is rejected too
+    if (!(SAX_NORM_THRESHOLD > 0) || Double.isInfinite(SAX_NORM_THRESHOLD)) {
+      throw new IllegalArgumentException("--threshold: the normalization threshold must be "
+          + "finite and > 0, got " + SAX_NORM_THRESHOLD);
     }
     if (HOLD_OUT_NUM < 1) {
       throw new IllegalArgumentException("--hold_out " + HOLD_OUT_NUM + " must be at least 1");

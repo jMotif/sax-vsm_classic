@@ -55,10 +55,13 @@ public class TestSAXVSMEvaluator {
         { 1, 1, 6, 0.01, "SAX window size 1" }, { 60, 61, 6, 0.01, "SAX PAA size 61" },
         { 60, 0, 6, 0.01, "SAX PAA size 0" }, { 60, 8, 1, 0.01, "SAX alphabet size 1" },
         { 60, 8, 21, 0.01, "SAX alphabet size 21" },
-        { 60, 8, 6, 0.0, "SAX normalization threshold must be > 0, got 0.0" },
-        { 60, 8, 6, -0.01, "SAX normalization threshold must be > 0, got -0.01" },
-        { 60, 8, 6, -0.5, "SAX normalization threshold must be > 0, got -0.5" },
-        { 60, 8, 6, Double.NaN, "SAX normalization threshold must be > 0, got NaN" } };
+        { 60, 8, 6, 0.0, "SAX normalization threshold must be finite and > 0, got 0.0" },
+        { 60, 8, 6, -0.01, "SAX normalization threshold must be finite and > 0, got -0.01" },
+        { 60, 8, 6, -0.5, "SAX normalization threshold must be finite and > 0, got -0.5" },
+        { 60, 8, 6, Double.NaN, "SAX normalization threshold must be finite and > 0, got NaN" },
+        // +Inf used to run: every window became zeros, one word per series
+        { 60, 8, 6, Double.POSITIVE_INFINITY,
+            "SAX normalization threshold must be finite and > 0, got Infinity" } };
     for (Object[] c : cases) {
       Params p = new Params((Integer) c[0], (Integer) c[1], (Integer) c[2], (Double) c[3],
           NumerosityReductionStrategy.EXACT);
@@ -67,11 +70,10 @@ public class TestSAXVSMEvaluator {
       assertTrue(e.getMessage(), e.getMessage().startsWith((String) c[4]));
     }
     // the bounds themselves are accepted: a window spanning the whole series, a PAA size equal to
-    // the window, the largest alphabet; a threshold of +Inf (every window becomes zeros)
+    // the window, the largest alphabet
     for (Params p : new Params[] { new Params(128, 8, 6, 0.01, NumerosityReductionStrategy.EXACT),
         new Params(2, 2, 2, 0.01, NumerosityReductionStrategy.EXACT),
-        new Params(60, 8, 20, 0.01, NumerosityReductionStrategy.EXACT),
-        new Params(60, 8, 6, Double.POSITIVE_INFINITY, NumerosityReductionStrategy.EXACT) }) {
+        new Params(60, 8, 20, 0.01, NumerosityReductionStrategy.EXACT) }) {
       assertEquals(p.toString(), 900, SAXVSMEvaluator.evaluate(train, test, p).getTotal());
     }
   }
@@ -86,5 +88,24 @@ public class TestSAXVSMEvaluator {
     e = assertThrows(IllegalArgumentException.class,
         () -> SAXVSMEvaluator.evaluate(Map.of("1", List.of()), data, CBF_PARAMS));
     assertEquals("the training data hold no series", e.getMessage());
+  }
+
+  /**
+   * Ruling 1: evaluate imputes NaN in the training and the test series, so data with NaN give
+   * the result of their imputed copy.
+   */
+  @Test
+  public void testNaNIsImputed() throws Exception {
+    Map<String, List<double[]>> train = UCRUtils.readUCRData(CBF_TRAIN);
+    Map<String, List<double[]>> test = UCRUtils.readUCRData(CBF_TEST);
+    for (Params p : new Params[] { CBF_PARAMS,
+        new Params(20, 4, 3, 0.01, NumerosityReductionStrategy.NONE) }) {
+      SAXVSMEvaluator.Result filled = SAXVSMEvaluator.evaluate(NaNHoles.apply(train, true),
+          NaNHoles.apply(test, true), p);
+      SAXVSMEvaluator.Result punched = SAXVSMEvaluator.evaluate(NaNHoles.apply(train, false),
+          NaNHoles.apply(test, false), p);
+      assertEquals(p.toString(), filled.getTotal(), punched.getTotal());
+      assertEquals(p.toString(), filled.getCorrect(), punched.getCorrect());
+    }
   }
 }

@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.Before;
 import org.junit.Test;
+import net.seninp.jmotif.NaNHoles;
 import net.seninp.jmotif.sax.NumerosityReductionStrategy;
 import net.seninp.jmotif.sax.SAXException;
 import net.seninp.jmotif.sax.SAXProcessor;
@@ -226,16 +227,18 @@ public class TestTextProcessor {
   }
 
   /**
-   * The word-bag methods reject a normalization threshold that is not above 0.
+   * The word-bag methods reject a normalization threshold that is not finite and above 0.
    */
   @Test
   public void testThresholdNotAboveZeroIsRejected() throws SAXException {
     double[] flat = new double[40];
     Map<String, List<double[]>> data = Map.of("1", List.of(flat));
-    for (double t : new double[] { 0.0, -0.01, Double.NaN }) {
+    // +Inf used to give one word of zeros per series
+    for (double t : new double[] { 0.0, -0.01, Double.NaN, Double.POSITIVE_INFINITY,
+        Double.NEGATIVE_INFINITY }) {
       // at 0 the flat windows used to be divided by their zero SD and gave a bag of NaN words
       Params p = new Params(20, 4, 4, t, NumerosityReductionStrategy.NONE);
-      String expected = "SAX normalization threshold must be > 0, got " + t;
+      String expected = "SAX normalization threshold must be finite and > 0, got " + t;
       assertEquals(expected, assertThrows(IllegalArgumentException.class,
           () -> tp.seriesToWordBag("flat", flat, p)).getMessage());
       assertEquals(expected, assertThrows(IllegalArgumentException.class,
@@ -247,7 +250,7 @@ public class TestTextProcessor {
           .getMessage());
     }
     // a flat window below the threshold becomes zeros, which PAA 4 and alphabet 4 map to "cccc"
-    for (double t : new double[] { 0.01, Double.POSITIVE_INFINITY }) {
+    for (double t : new double[] { 0.01, Double.MAX_VALUE }) {
       WordBag bag = tp.seriesToWordBag("flat", flat,
           new Params(20, 4, 4, t, NumerosityReductionStrategy.NONE));
       assertEquals(String.valueOf(t), Map.of("cccc", 21), bag.getWords());
@@ -289,5 +292,71 @@ public class TestTextProcessor {
     assertEquals(39, tp.seriesToWordBag("s", series,
         new Params(2, 2, 2, 0.01, NumerosityReductionStrategy.NONE)).getWords().values().stream()
         .mapToInt(Integer::intValue).sum());
+  }
+
+  private static Map<String, Integer> words(WordBag bag) {
+    return bag.getWords();
+  }
+
+  private static Map<String, Map<String, Integer>> words(List<WordBag> bags) {
+    Map<String, Map<String, Integer>> res = new HashMap<String, Map<String, Integer>>();
+    for (WordBag b : bags) {
+      res.put(b.getLabel(), b.getWords());
+    }
+    return res;
+  }
+
+  /**
+   * Ruling 1: NaN values are replaced by linear interpolation before the conversion, so a series
+   * with NaN gives the words of its imputed copy. Before, every window holding a NaN became a
+   * word of the first letter only ("aaaa" here).
+   */
+  @Test
+  public void testNaNIsImputedBeforeConversion() throws Exception {
+    Map<String, List<double[]>> data = UCRUtils.readUCRData(
+        "src/resources/data/Gun_Point/Gun_Point_TRAIN");
+    Map<String, List<double[]>> punched = NaNHoles.apply(data, false);
+    Map<String, List<double[]>> filled = NaNHoles.apply(data, true);
+    for (NumerosityReductionStrategy s : NumerosityReductionStrategy.values()) {
+      Params p = new Params(30, 4, 4, 0.01, s);
+      for (String label : punched.keySet()) {
+        for (int i = 0; i < punched.get(label).size(); i++) {
+          double[] holed = punched.get(label).get(i);
+          assertEquals(s + " " + label + ":" + i,
+              words(tp.seriesToWordBag("x", filled.get(label).get(i), p)),
+              words(tp.seriesToWordBag("x", holed, p)));
+          assertTrue("the caller's array keeps its NaN", Double.isNaN(holed[0]));
+        }
+      }
+      assertEquals(s.toString(), words(tp.labeledSeries2WordBags(filled, p)),
+          words(tp.labeledSeries2WordBags(punched, p)));
+      assertEquals(s.toString(), words(tp.perSeriesWordBags(filled, p)),
+          words(tp.perSeriesWordBags(punched, p)));
+    }
+    Params p = new Params(30, 4, 4, 0.01, NumerosityReductionStrategy.EXACT);
+    HashMap<String, HashMap<String, Double>> tfidf = tp
+        .normalizeToUnitVectors(tp.computeTFIDF(tp.labeledSeries2WordBags(data, p)));
+    int same = 0;
+    for (String label : punched.keySet()) {
+      for (int i = 0; i < punched.get(label).size(); i++) {
+        assertEquals(tp.classify(label, filled.get(label).get(i), tfidf, p),
+            tp.classify(label, punched.get(label).get(i), tfidf, p));
+        same++;
+      }
+    }
+    assertEquals(50, same);
+  }
+
+  /** Ruling 1: a series of NaN only cannot be imputed. Before, it gave the bag {aaaa=1}. */
+  @Test
+  public void testAllNaNSeriesIsRejected() {
+    double[] nan = new double[40];
+    java.util.Arrays.fill(nan, Double.NaN);
+    Params p = new Params(20, 4, 4, 0.01, NumerosityReductionStrategy.EXACT);
+    String expected = "unable to impute NaN: all 40 values of the series are NaN";
+    assertEquals(expected, assertThrows(IllegalArgumentException.class,
+        () -> tp.seriesToWordBag("nan", nan, p)).getMessage());
+    assertEquals(expected, assertThrows(IllegalArgumentException.class,
+        () -> tp.perSeriesWordBags(Map.of("1", List.of(nan)), p)).getMessage());
   }
 }
