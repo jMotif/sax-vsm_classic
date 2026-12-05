@@ -61,7 +61,7 @@ master cannot be mistaken for the released jar.
   `Params.validate`, the `SAXVSMCVErrorFunction` constructors and the `TextProcessor` word-bag
   methods (`seriesToWordBag`, `labeledSeries2WordBags`, `perSeriesWordBags`, `classify` on a
   series) now throw `IllegalArgumentException` ("SAX normalization threshold must be > 0, got
-  0.0"), and the classifier, sampler and clustering command lines print that `Error:` line and
+  0.0"), and the classifier, sampler and clustering command lines print an `Error:` line and
   exit with status -10. A threshold of 0 used to run; it is now rejected. +Inf stays allowed
   (every window becomes zeros). The default, 0.01, and results for any threshold above 0 do not
   change.
