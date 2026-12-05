@@ -253,4 +253,41 @@ public class TestTextProcessor {
       assertEquals(String.valueOf(t), Map.of("cccc", 21), bag.getWords());
     }
   }
+
+  /**
+   * SVM-8: seriesToWordBag checks window, PAA and alphabet against the series it converts, with
+   * the messages of Params.validate. Before, it checked only the threshold: a window longer than
+   * the series gave an empty bag, PAA 0 a bag of empty words, and a bad alphabet size a
+   * SAXException.
+   */
+  @Test
+  public void testSaxParametersAreCheckedAgainstTheSeries() throws SAXException {
+    double[] series = new double[40];
+    for (int i = 0; i < series.length; i++) {
+      series[i] = Math.sin(i / 3.0);
+    }
+    Object[][] bad = {
+        { 41, 4, 4, "SAX window size 41 must be between 2 and the series length, 40" },
+        { 1, 1, 4, "SAX window size 1 must be between 2 and the series length, 40" },
+        { 20, 0, 4, "SAX PAA size 0 must be between 1 and the window size, 20" },
+        { 20, 21, 4, "SAX PAA size 21 must be between 1 and the window size, 20" },
+        { 20, 4, 1, "SAX alphabet size 1 must be between 2 and 20" },
+        { 20, 4, 21, "SAX alphabet size 21 must be between 2 and 20" } };
+    Map<String, List<double[]>> data = Map.of("1", List.of(series));
+    for (Object[] c : bad) {
+      Params p = new Params((Integer) c[0], (Integer) c[1], (Integer) c[2], 0.01,
+          NumerosityReductionStrategy.EXACT);
+      assertEquals(p.toString(), c[3], assertThrows(p.toString(), IllegalArgumentException.class,
+          () -> tp.seriesToWordBag("s", series, p)).getMessage());
+      assertEquals(p.toString(), c[3], assertThrows(p.toString(), IllegalArgumentException.class,
+          () -> tp.perSeriesWordBags(data, p)).getMessage());
+    }
+    // the bounds themselves are accepted
+    assertEquals(1, tp.seriesToWordBag("s", series,
+        new Params(40, 4, 20, 0.01, NumerosityReductionStrategy.EXACT)).getWords().size());
+    // window 2 without numerosity reduction: one word per window, 39 in all
+    assertEquals(39, tp.seriesToWordBag("s", series,
+        new Params(2, 2, 2, 0.01, NumerosityReductionStrategy.NONE)).getWords().values().stream()
+        .mapToInt(Integer::intValue).sum());
+  }
 }

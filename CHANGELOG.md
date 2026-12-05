@@ -65,6 +65,20 @@ master cannot be mistaken for the released jar.
   exit with status -10. A threshold of 0 used to run; it is now rejected. +Inf stays allowed
   (every window becomes zeros). The default, 0.01, and results for any threshold above 0 do not
   change.
+- **`TextProcessor.seriesToWordBag` checks the SAX parameters** (SVM-8). From 0.0.1 through 2.1.2
+  it checked none of them (this release added the threshold check, see above). In those
+  releases a window longer than the series gave an empty bag, window 1 a bag of one-letter
+  words, and an alphabet size outside 2–20 a `SAXException`. From 0.0.3 (jmotif-sax 1.1.2) on,
+  PAA size 0 gave a bag of empty words and a PAA size above the window a `SAXException`; in
+  0.0.1 (jmotif-sax 1.0.1) PAA size 0 threw `ArithmeticException` and a PAA size above the
+  window gave words longer than the window. The method now checks the parameters with
+  `Params.validate` against the series it converts and throws `IllegalArgumentException` with
+  the messages `SAXVSMEvaluator.evaluate` uses. For a PAA size above the window or a bad
+  alphabet size, that unchecked exception replaces the `SAXException`, so code that catches
+  `SAXException` around these calls no longer catches the error. `labeledSeries2WordBags`,
+  `perSeriesWordBags` and `classify` on a series go through it and throw the same. The
+  evaluator, the CV function, the vote and the command lines check the parameters against the
+  shortest series first, so their results do not change.
 - **Unknown options are rejected; `--help` prints the usage.** JCommander put every argument
   the tools did not recognise into an unused list. A stray word has been ignored since the
   tools were added (the classifier and the sampler in 0.0.1, the clustering tool in 2.1.0).
@@ -111,6 +125,18 @@ master cannot be mistaken for the released jar.
   checks its search ranges the same way; a PAA range reaching above the window range stays
   allowed, and the CV function still gives such points error 1.0. Other errors, such as a
   malformed data file, keep their stack trace.
+- **`-train` and `-test` are required by the classifier and the sampler** (SVM-13). In every
+  release since 0.0.1, a run without either option read a null file name and ended with
+  `There was an error....java.lang.NullPointerException` and a stack trace; the sampler printed
+  its parameter banner first. Both tools now print one line,
+  `Error: The following option is required: [--train_data | -train]` (or
+  `[--test_data | -test]`), as the clustering tool does, and exit with status -10 before
+  reading any data. The `--help` text does not change.
+- **Pattern-explorer parameter errors name their cause** (SVM-13). In every release since 0.0.1,
+  `SAXVSMPatternExplorer` printed only `There was parameters error....` for any bad argument.
+  It now prints one `Error:` line: fewer than six arguments, a window, PAA or alphabet size that
+  is not an integer, or an unknown strategy, each checked before the data are read; then a data
+  file that cannot be read, with the reason, or that holds no series. The exit status stays -10.
 - **Accuracy-table provenance.** `ucr_accuracy.py --from-csv` stamped the table with the commit,
   Java and CPU of the machine that rebuilt it, not of the run that produced the numbers. A run
   now writes them to `<out>.env` beside its CSV, and `--from-csv` reads that file back.

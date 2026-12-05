@@ -50,6 +50,8 @@ public class SAXVSMClassifier {
         jct.usage();
         return;
       }
+      RequiredOption.check(SAXVSMClassifierParams.TRAIN_FILE, "--train_data | -train");
+      RequiredOption.check(SAXVSMClassifierParams.TEST_FILE, "--test_data | -test");
 
       StringBuffer sb = new StringBuffer(1024);
       sb.append("SAX-VSM Classifier").append(CR);
