@@ -56,17 +56,22 @@ public final class TextProcessor {
   }
 
   /**
-   * Converts time series to a word bag. The parameters are not checked here, since the CV and
-   * the vote call this for every series at every point: a window longer than the series gives an
-   * empty bag, and other bad values fail in SAX. Entry points check them with Params.validate.
-   * 
+   * Converts time series to a word bag. Only the normalization threshold is checked here, since
+   * the CV and the vote call this for every series at every point: a window longer than the
+   * series gives an empty bag, and other bad values fail in SAX. Entry points check them with
+   * Params.validate.
+   *
    * @param label the wordbag label.
    * @param ts timeseries.
    * @param params parameters for SAX transform.
    * @return word bag.
    * @throws SAXException if error occurs.
+   * @throws IllegalArgumentException if the normalization threshold is not above 0.
    */
   public WordBag seriesToWordBag(String label, double[] ts, Params params) throws SAXException {
+
+    // jmotif-sax 2.0.3 accepts any threshold: at 0 a flat window gives NaN and a wrong word
+    Params.checkThreshold(params.nThreshold);
 
     WordBag resultBag = new WordBag(label);
 

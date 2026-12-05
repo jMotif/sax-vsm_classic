@@ -54,7 +54,7 @@ public class SAXVSMDirectSamplerParams {
   @Parameter(names = { "--alphabet_size_max", "-amax" }, description = "max SAX alphabet size")
   public static int SAX_ALPHABET_SIZE_MAX = 5;
 
-  @Parameter(names = "--threshold", description = "SAX normalization threshold")
+  @Parameter(names = "--threshold", description = "SAX normalization threshold, above 0")
   public static double SAX_NORM_THRESHOLD = 0.01;
 
   @Parameter(names = "--hold_out", description = "CV hold out number")
@@ -95,9 +95,9 @@ public class SAXVSMDirectSamplerParams {
     int maxAlphabet = new NormalAlphabet().getMaxSize();
     range("alphabet size", "-amin", SAX_ALPHABET_SIZE_MIN, "-amax", SAX_ALPHABET_SIZE_MAX, 2,
         maxAlphabet, String.valueOf(maxAlphabet));
-    if (!(SAX_NORM_THRESHOLD >= 0)) {
+    if (!(SAX_NORM_THRESHOLD > 0)) {
       throw new IllegalArgumentException(
-          "--threshold " + SAX_NORM_THRESHOLD + " must be at least 0");
+          "--threshold: the normalization threshold must be > 0, got " + SAX_NORM_THRESHOLD);
     }
     if (HOLD_OUT_NUM < 1) {
       throw new IllegalArgumentException("--hold_out " + HOLD_OUT_NUM + " must be at least 1");

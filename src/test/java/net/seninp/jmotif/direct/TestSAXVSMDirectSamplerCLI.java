@@ -46,11 +46,19 @@ public class TestSAXVSMDirectSamplerCLI {
         { "-pmin", "0", "-pmin 0: the PAA size must be at least 1" },
         { "-wmin", "1", "-wmin 1: the window size must be at least 2" },
         { "-amin", "1", "-amin 1: the alphabet size must be at least 2" },
-        { "--threshold", "-1", "--threshold -1.0 must be at least 0" },
-        { "--threshold", "NaN", "--threshold NaN must be at least 0" } };
+        // threshold 0 used to be accepted: a flat window was divided by its zero SD
+        { "--threshold", "0", "--threshold: the normalization threshold must be > 0, got 0.0" },
+        { "--threshold", "-0.01",
+            "--threshold: the normalization threshold must be > 0, got -0.01" },
+        { "--threshold", "NaN",
+            "--threshold: the normalization threshold must be > 0, got NaN" } };
     for (String[] c : cases) {
       assertRejected(sampler(List.of(), "-train", GUN_TRAIN, "-test", GUN_TEST, c[0], c[1]), c[2]);
     }
+    CLIRunner.Run run = sampler(List.of(), "-train", GUN_TRAIN, "-test", GUN_TEST, "-wmin", "30",
+        "-wmax", "40", "-pmin", "4", "-pmax", "6", "-amin", "3", "-amax", "4", "--threshold",
+        "0.01");
+    assertEquals(run.stderr, Integer.valueOf(0), run.exitCode);
     // the default window range is 10-100
     String[][] pairs = { { "-wmin", "50", "-wmax", "40", "-wmin 50 must not exceed -wmax 40" },
         { "-amin", "5", "-amax", "4", "-amin 5 must not exceed -amax 4" },

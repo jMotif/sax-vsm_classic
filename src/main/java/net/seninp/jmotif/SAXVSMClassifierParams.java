@@ -40,7 +40,7 @@ public class SAXVSMClassifierParams {
   @Parameter(names = "--strategy", description = "SAX numerosity reduction strategy")
   public static NumerosityReductionStrategy SAX_NR_STRATEGY = NumerosityReductionStrategy.EXACT;
 
-  @Parameter(names = "--threshold", description = "SAX normalization threshold")
+  @Parameter(names = "--threshold", description = "SAX normalization threshold, above 0")
   public static double SAX_NORM_THRESHOLD = 0.01;
 
 }
