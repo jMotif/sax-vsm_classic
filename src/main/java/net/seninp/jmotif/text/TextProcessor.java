@@ -56,9 +56,8 @@ public final class TextProcessor {
   }
 
   /**
-   * Replaces NaN values by linear interpolation. {@link #seriesToWordBag} calls it on its series
-   * before any other work, so every word-bag method, the evaluator, the CV function and the
-   * clustering see the imputed series.
+   * Replaces NaN values by linear interpolation: {@code TSProcessor.interpolateNaN} of jmotif-sax
+   * 2.1.0, whose local copy this was while sax-vsm pinned jmotif-sax 2.0.3.
    * <ul>
    * <li>A run of NaN between the valid values at {@code i0} and {@code i1} gets, at each
    * {@code k} in the run, {@code x[i0] + (x[i1] - x[i0]) * (k - i0) / (i1 - i0)}, evaluated in
@@ -66,55 +65,24 @@ public final class TextProcessor {
    * <li>NaN before the first valid value take that value; NaN after the last valid value take
    * that value.</li>
    * </ul>
-   * Infinite values are not NaN: they are kept, and used as neighbours.
-   *
-   * <p>A local copy of jmotif-sax's {@code TSProcessor.interpolateNaN}, which the pinned jmotif-sax
-   * 2.0.3 does not have. After the jmotif-sax pin bump this method stays public, becomes a
-   * delegate to {@code TSProcessor.interpolateNaN}, and is marked {@code @Deprecated}; new code
-   * should then call {@code TSProcessor.interpolateNaN}.</p>
+   * An infinite value, or a filled value that overflows to an infinity, is rejected (ruling 32);
+   * the local copy kept infinite values and used them as neighbours.
    *
    * @param series the series; it is not modified.
    * @return a new array with every NaN replaced; a copy of the series if it has none, an empty
    *         array for an empty series.
-   * @throws IllegalArgumentException if every value of a non-empty series is NaN.
+   * @throws IllegalArgumentException if every value of a non-empty series is NaN, or a value is
+   *         infinite, or a filled value overflows.
+   * @deprecated call {@code net.seninp.jmotif.sax.TSProcessor.interpolateNaN}.
    */
+  @Deprecated
   public static double[] interpolateNaN(double[] series) {
-    double[] res = series.clone();
-    int n = res.length;
-    int first = 0;
-    while (first < n && Double.isNaN(res[first])) {
-      first++;
-    }
-    if (first == n) {
-      if (n > 0) {
-        throw new IllegalArgumentException(
-            "unable to impute NaN: all " + n + " values of the series are NaN");
-      }
-      return res;
-    }
-    for (int k = 0; k < first; k++) {
-      res[k] = res[first];
-    }
-    int i0 = first; // the last valid value seen
-    for (int i1 = first + 1; i1 < n; i1++) {
-      if (!Double.isNaN(res[i1])) {
-        double x0 = res[i0];
-        double x1 = res[i1];
-        for (int k = i0 + 1; k < i1; k++) {
-          res[k] = x0 + (x1 - x0) * (double) (k - i0) / (double) (i1 - i0);
-        }
-        i0 = i1;
-      }
-    }
-    for (int k = i0 + 1; k < n; k++) {
-      res[k] = res[i0];
-    }
-    return res;
+    return TSProcessor.interpolateNaN(series);
   }
 
   /**
    * Converts time series to a word bag. NaN values are first replaced by
-   * {@link #interpolateNaN}. The parameters are checked against this series with
+   * {@code TSProcessor.interpolateNaN}. The parameters are checked against this series with
    * Params.validate, as SAXVSMEvaluator.evaluate checks them against the shortest series.
    *
    * @param label the wordbag label.
@@ -131,10 +99,10 @@ public final class TextProcessor {
       throws SAXException {
 
     // a window holding a NaN became a word of the first letter only
-    double[] ts = interpolateNaN(series);
+    double[] ts = TSProcessor.interpolateNaN(series);
 
     // without this, a window longer than the series gave an empty bag and PAA 0 a bag of empty
-    // words; jmotif-sax 2.0.3 also accepts a threshold of 0, where a flat window gives NaN
+    // words; jmotif-sax 2.0.3 also accepted a threshold of 0, where a flat window gives NaN
     params.validate(ts.length);
 
     WordBag resultBag = new WordBag(label);

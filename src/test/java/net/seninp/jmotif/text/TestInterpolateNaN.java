@@ -7,8 +7,9 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 /**
- * TextProcessor.interpolateNaN, the local copy of jmotif-sax's TSProcessor.interpolateNaN. The
- * expected values are those of jmotif-sax, jmotif-R and saxpy, compared bit for bit.
+ * TextProcessor.interpolateNaN, now a deprecated delegate to jmotif-sax 2.1.0's
+ * TSProcessor.interpolateNaN. The expected values are those of jmotif-sax, jmotif-R and saxpy,
+ * compared bit for bit.
  */
 public class TestInterpolateNaN {
 
@@ -40,23 +41,20 @@ public class TestInterpolateNaN {
   }
 
   @Test
-  public void testInputIsNotModifiedAndInfinityIsKept() {
+  public void testInputIsNotModifiedAndInfinityIsRejected() {
     double[] series = { 1.0, NAN, Double.POSITIVE_INFINITY, NAN, Double.NEGATIVE_INFINITY };
     double[] copy = series.clone();
-    double[] res = TextProcessor.interpolateNaN(series);
+    // ruling 32, as jmotif-sax 2.1.0, jmotif-R 1.4.0 and saxpy 2.2.0; the local copy kept +Inf
+    IllegalArgumentException e = assertThrows(IllegalArgumentException.class,
+        () -> TextProcessor.interpolateNaN(series));
+    assertEquals("series must be finite, got Inf at index 2", e.getMessage());
     assertBits(copy, series);
-    assertEquals(1.0, res[0], 0);
-    // between 1 and +Inf the line is +Inf; between +Inf and -Inf it is NaN, left to the checks
-    // that follow, as in jmotif-sax
-    assertEquals(Double.POSITIVE_INFINITY, res[1], 0);
-    assertEquals(Double.POSITIVE_INFINITY, res[2], 0);
-    assertTrue(Double.isNaN(res[3]));
-    assertEquals(Double.NEGATIVE_INFINITY, res[4], 0);
     double[] clean = { 0.5, -1.0, 2.0 };
     double[] cleanRes = TextProcessor.interpolateNaN(clean);
     assertArrayEquals(clean, cleanRes, 0);
     assertTrue("a new array", clean != cleanRes);
   }
+
 
   @Test
   public void testAllNaNIsAnError() {

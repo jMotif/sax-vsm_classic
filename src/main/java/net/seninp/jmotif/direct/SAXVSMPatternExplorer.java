@@ -236,13 +236,13 @@ public class SAXVSMPatternExplorer {
   }
 
   /**
-   * Reads a UCR data file and replaces NaN values with TextProcessor.interpolateNaN.
+   * Reads a UCR data file and replaces NaN values with TSProcessor.interpolateNaN.
    *
    * @param file the file.
    * @param role "training" or "test", for the message.
    * @return the series by class label.
    * @throws IllegalArgumentException with the cause if the file cannot be read, holds no series,
-   *         or holds a series of NaN only.
+   *         or holds a series of NaN only or an infinite value.
    */
   private static Map<String, List<double[]>> readData(String file, String role) {
     Map<String, List<double[]>> res;
@@ -265,7 +265,7 @@ public class SAXVSMPatternExplorer {
     for (List<double[]> series : res.values()) {
       for (int i = 0; i < series.size(); i++) {
         try {
-          series.set(i, TextProcessor.interpolateNaN(series.get(i)));
+          series.set(i, TSProcessor.interpolateNaN(series.get(i)));
         }
         catch (IllegalArgumentException e) {
           throw new IllegalArgumentException(
