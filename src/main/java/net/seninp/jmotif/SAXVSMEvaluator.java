@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import net.seninp.jmotif.sax.SAXException;
+import net.seninp.jmotif.sax.TSProcessor;
 import net.seninp.jmotif.text.Params;
 import net.seninp.jmotif.text.TextProcessor;
 import net.seninp.jmotif.text.WordBag;
@@ -100,21 +101,22 @@ public final class SAXVSMEvaluator {
   }
 
   /**
-   * Rejects a data set with a series of NaN only, which TextProcessor.interpolateNaN cannot
-   * impute. The command lines call it after loading, so that such a series gives one Error: line
+   * Rejects a data set with a series of NaN only, or with an infinite value, which
+   * TSProcessor.interpolateNaN cannot impute. The command lines call it after loading, so that such a series gives one Error: line
    * instead of a stack trace from the word-bag code. The data are not modified.
    *
    * @param data the series by class label.
    * @param name the data set's name for the message, such as "training".
    * @param file the file the data came from, for the message.
-   * @throws IllegalArgumentException naming the data set and the file if a series is all NaN.
+   * @throws IllegalArgumentException naming the data set and the file if a series is all NaN or
+   *         holds an infinite value.
    */
   public static void requireImputable(Map<String, List<double[]>> data, String name,
       String file) {
     for (List<double[]> series : data.values()) {
       for (double[] s : series) {
         try {
-          TextProcessor.interpolateNaN(s);
+          TSProcessor.interpolateNaN(s);
         }
         catch (IllegalArgumentException e) {
           throw new IllegalArgumentException(

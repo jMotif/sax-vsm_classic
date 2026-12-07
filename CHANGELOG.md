@@ -48,6 +48,14 @@ master cannot be mistaken for the released jar.
   the same fold order; before, each drew its own.
 
 ### Changed
+- **jmotif-sax 2.0.3 → 2.1.0.** `TextProcessor.interpolateNaN` was a local copy of jmotif-sax's
+  `TSProcessor.interpolateNaN`; it is now a deprecated delegate to it, and sax-vsm's own callers
+  call jmotif-sax directly. **An infinite value is now an error** (ruling 32), as in jmotif-sax
+  2.1.0, jmotif-R 1.4.0 and saxpy 2.2.0: the local copy kept it and used it as a neighbour. The
+  CLIs print one line, `Error: the training data <file>: series must be finite, got Inf at index
+  2`. The NaN fill and its messages are unchanged. With 2.1.0 the conformance cases `saxvsm_cbf`
+  and `saxvsm_gun_point` give the same accuracies in Java, R and Python; the README accuracy table
+  was not re-measured.
 - **Logback is an optional dependency.** Since 2.1.2 `logback-classic` was declared in runtime
   scope, which is transitive, so every project that depended on sax-vsm got Logback on its
   runtime class path next to its own SLF4J provider. It is now optional: consumers see only
