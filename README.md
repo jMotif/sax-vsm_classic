@@ -5,16 +5,19 @@
 [![coverage](https://codecov.io/github/jMotif/sax-vsm_classic/graph/badge.svg?branch=master)](https://codecov.io/github/jMotif/sax-vsm_classic?branch=master)
 [![License](https://img.shields.io/github/license/jMotif/sax-vsm_classic)](LICENSE.txt)
 
-SAX-VSM is a Java implementation of the time series classifier from our ICDM 2013
-paper: it discretizes series with sliding-window SAX, weights the resulting words
-with tf·idf, and classifies by cosine similarity to one vector per class. The
-library also includes a DiRect sampler for choosing the SAX parameters, a pattern
-explorer that shows which subsequences drive a decision, and k-means and
-hierarchical clustering on per-series tf·idf vectors. The
-[project site](https://jmotif.github.io/sax-vsm_site/) has an algorithm primer. The
-code is released under GPL-2.0.
+sax-vsm is a Java implementation of SAX-VSM, the time series classifier from our
+[ICDM 2013 paper](https://doi.org/10.1109/ICDM.2013.52): it discretizes series with sliding-window
+SAX, weights the resulting words with tf·idf, and classifies by cosine similarity to one vector per
+class. The library also includes a DiRect sampler for choosing the SAX parameters, a pattern
+explorer that shows which subsequences drive a decision, and k-means and hierarchical clustering on
+per-series tf·idf vectors. The [project site](https://jmotif.github.io/sax-vsm_site/) has an
+algorithm primer. The code is released under [GPL-2.0-only](LICENSE.txt). This README describes
+release 2.1.2, the version on Maven Central;
+[On master, for the next release](#on-master-for-the-next-release) lists what master adds.
 
-**Also in:** Java ([SAX](https://github.com/jMotif/SAX)) · R ([jmotif](https://cran.r-project.org/package=jmotif)) · Python ([saxpy](https://pypi.org/project/saxpy/)) — related: [GI](https://github.com/jMotif/GI), [GrammarViz](https://github.com/GrammarViz2/grammarviz2_src), [conformance tests](https://github.com/jMotif/jmotif-conformance)
+**The jMotif SAX stack:** [jmotif-sax](https://github.com/jMotif/SAX) (Java: SAX, HOT-SAX, EMMA) · [jmotif-gi](https://github.com/jMotif/GI) (Java: Sequitur, RePair) · **sax-vsm** (Java: SAX-VSM) · [GrammarViz](https://github.com/GrammarViz2/grammarviz2_src) (Java: GUI, RRA) · [jmotif-R](https://github.com/jMotif/jmotif-R) (R) · [saxpy](https://github.com/seninp/saxpy) (Python) · [jmotif-conformance](https://github.com/jMotif/jmotif-conformance) (shared tests)
+
+**Contents:** [Install](#install) · [A minimal example](#a-minimal-example) · [In a nutshell](#in-a-nutshell) · [Usage](#usage) · [Conventions shared across implementations](#conventions-shared-across-implementations) · [Performance](#performance) · [Development](#development) · [References](#references) · [Citing this work](#citing-this-work)
 
 ## Install
 
@@ -30,190 +33,259 @@ From Maven Central (also on [GitHub Packages](https://github.com/jMotif/sax-vsm_
 
 Gradle: `implementation("net.seninp:sax-vsm:2.1.2")`
 
-Requires Java 21 or newer. sax-vsm 2.1.2 depends on jmotif-sax 2.0.3.
+Requires Java 21 or newer.
 
-The library logs through SLF4J. Releases after 2.1.2 no longer bring Logback along: add the
-SLF4J provider of your choice, such as `ch.qos.logback:logback-classic`, to see its log lines.
-The fat jar carries Logback.
+The library logs through SLF4J. sax-vsm 2.1.2 depends on Logback 1.6.8 and ships no Logback
+configuration, so it logs at DEBUG unless you supply one.
+
+## A minimal example
+
+Train on the bundled Gun_Point training set and classify the test set (after
+[`TestSAXVSMClassifierGolden`](src/test/java/net/seninp/jmotif/TestSAXVSMClassifierGolden.java),
+which asserts the same counts):
+
+```java
+import java.util.List;
+import java.util.Map;
+import net.seninp.jmotif.SAXVSMEvaluator;
+import net.seninp.jmotif.sax.NumerosityReductionStrategy;
+import net.seninp.jmotif.text.Params;
+import net.seninp.util.UCRUtils;
+
+Map<String, List<double[]>> train = UCRUtils
+    .readUCRData("src/resources/data/Gun_Point/Gun_Point_TRAIN");
+Map<String, List<double[]>> test = UCRUtils
+    .readUCRData("src/resources/data/Gun_Point/Gun_Point_TEST");
+Params params = new Params(33, 17, 15, 0.01, NumerosityReductionStrategy.EXACT);
+SAXVSMEvaluator.Result result = SAXVSMEvaluator.evaluate(train, test, params);
+System.out.println(result.getCorrect() + " of " + result.getTotal()
+    + ", accuracy " + result.getAccuracy());
+```
+
+It prints `148 of 150, accuracy 0.9866666666666667`. `Params` takes the window size, the PAA
+size, the alphabet size, the z-normalization threshold and the numerosity reduction strategy.
+`UCRUtils.readUCRData`, from jmotif-sax, reads one series per line: the class label first, then
+the values, separated by commas or white space.
 
 ## In a nutshell
 
 The algorithm has two steps, training and classification.
 
-For training, each labeled time series is discretized with [SAX](https://jmotif.github.io/sax-vsm_site/algorithm/sax/) via a sliding window, and the words of all series in a class go into one "bag of words" per class. [tf·idf](https://en.wikipedia.org/wiki/Tf%E2%80%93idf) weighting turns the bags into one vector per class. Each element of a vector is a discretized fragment of the input series, weighted by how characteristic it is of that class.
+For training, each labeled time series is discretized with
+[SAX](https://jmotif.github.io/sax-vsm_site/algorithm/sax/) [1] via a sliding window, and the
+words of all series in a class go into one "bag of words" per class.
+[tf·idf](https://en.wikipedia.org/wiki/Tf%E2%80%93idf) weighting
+([formula](#conventions-shared-across-implementations)) turns the bags into one vector per class
+[2]. Each element of a class vector is the weight of one SAX word: how characteristic that word is
+of the class.
 
-For classification, an unlabeled series is discretized with the same sliding-window SAX transform and turned into a term frequency vector. The series is assigned to the class whose vector has the largest cosine similarity with it. In SMART notation this is the [ltc.nnn](https://nlp.stanford.edu/IR-book/html/htmledition/document-and-query-weighting-schemes-1.html) scheme.
+For classification, an unlabeled series is discretized with the same sliding-window SAX transform
+and turned into a term frequency vector. The series is assigned to the class whose vector has the
+largest cosine similarity with it.
 
-Because one can see which patterns have the highest weights after training, and which contribute most to a cosine similarity value, the training and classification results can be interpreted directly.
-
-The whole process is illustrated below:
+The weights show which patterns characterize each class and which contribute most to a decision,
+so a result can be traced to subsequences of the series.
 
 ![SAX-VSM in a nutshell](https://raw.githubusercontent.com/jMotif/sax-vsm_classic/master/src/resources/assets/inanutshell.png)
 
-## Building
+## Usage
 
-The code is written in Java and builds with Maven. The `single` profile also assembles a fat jar:
+The command-line tools run from the fat jar. Build it at the release tag with
+`mvn -P single -DskipTests package`; see [Build from source](#build-from-source). The classifier,
+the sampler and the clustering tool print their usage when run without arguments. The examples
+use the Gun_Point and CBF data sets bundled under `src/resources/data/`. In the listings, `...`
+stands for omitted lines.
 
-	$ mvn -P single -DskipTests package
-	[INFO] Scanning for projects...
-	[INFO]
-	[INFO] -------------------------< net.seninp:sax-vsm >-------------------------
-	[INFO] Building sax-vsm 2.1.2
-	[INFO] --------------------------------[ jar ]---------------------------------
-	...
-	[INFO] Building jar: .../target/sax-vsm-2.1.2.jar
-	...
-	[INFO] Building jar: .../target/sax-vsm-2.1.2-jar-with-dependencies.jar
-	[INFO] ------------------------------------------------------------------------
-	[INFO] BUILD SUCCESS
-	[INFO] ------------------------------------------------------------------------
+### Running the classifier
 
-Drop `-DskipTests` to run the test suite as part of the build. The build produces the
-thin `target/sax-vsm-2.1.2.jar` and the self-contained
-`target/sax-vsm-2.1.2-jar-with-dependencies.jar` used in the examples below. The
-examples use the Gun_Point and CBF datasets bundled under `src/resources/data/`.
+Class `net.seninp.jmotif.SAXVSMClassifier` runs from the command line.
 
-## Running the classifier
+| Option | Default | Meaning |
+|---|---|---|
+| `-train`, `--train_data` | | training file (required) |
+| `-test`, `--test_data` | | test file (required) |
+| `-w`, `--window_size` | 30 | sliding window size |
+| `-p`, `--word_size` | 4 | PAA (word) size |
+| `-a`, `--alphabet_size` | 3 | alphabet size |
+| `--strategy` | `EXACT` | numerosity reduction: `NONE`, `EXACT` or `MINDIST` |
+| `--threshold` | 0.01 | z-normalization threshold: a window with a smaller standard deviation becomes zeros |
 
-Class `net.seninp.jmotif.SAXVSMClassifier` runs from the command line; without parameters it prints usage help. The options are `-train`, `-test`, `-w`/`--window_size` (default 30), `-p`/`--word_size` (default 4), `-a`/`--alphabet_size` (default 3), `--strategy`, one of `NONE`, `EXACT`, `MINDIST` (default `EXACT`), and `--threshold` (default 0.01). A run on the Gun_Point dataset:
+Numerosity reduction drops a word that repeats the last word kept: `EXACT` when the two are
+equal, `MINDIST` when their MINDIST distance is zero. `NONE` keeps every word.
 
-	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.SAXVSMClassifier \
-	  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
-	  -w 33 -p 17 -a 15
-	15:03:44.144 [main] INFO net.seninp.jmotif.SAXVSMClassifier -- trainData classes: 2, series length: 150
-	15:03:44.167 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  training class: 1 series: 24
-	15:03:44.167 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  training class: 2 series: 26
-	15:03:44.263 [main] INFO net.seninp.jmotif.SAXVSMClassifier -- testData classes: 2, series length: 150
-	15:03:44.265 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  test class: 1 series: 76
-	15:03:44.265 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  test class: 2 series: 74
-	classification results: strategy EXACT, window 33, PAA 17, alphabet 15,  accuracy 0.98667,  error 0.01333
+The threshold can change a result: on Beef (UCR 2018) with `--strategy NONE -w 36 -p 17 -a 11`,
+the error is 0.33333 at the default and 0.30 at `--threshold 0.001`.
 
-The log lines go through SLF4J (Logback); the final `classification results:` line is
-plain stdout.
+A run on the Gun_Point data set:
 
-Releases before 2.0 reported `accuracy 1.00, error 0.00` at `-w 33 -p 17 -a 15`. With
-the `jmotif-sax` 2.0.x SAX layer and the `log1p` tf·idf weighting (see
-[Cross-implementation alignment](#cross-implementation-alignment)) the same point
-misclassifies two of the 150 test series. The DiRect sampler's `NONE` strategy lands
-on the same point and error (see [Running the parameter sampler](#running-the-parameter-sampler-optimizer)).
-On CBF,
-`-train src/resources/data/cbf/CBF_TRAIN -test src/resources/data/cbf/CBF_TEST -w 60 -p 8 -a 6`
-reports `accuracy 1.00, error 0.00`.
+```console
+$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.SAXVSMClassifier \
+  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
+  -w 33 -p 17 -a 15
+15:03:44.144 [main] INFO net.seninp.jmotif.SAXVSMClassifier -- trainData classes: 2, series length: 150
+15:03:44.167 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  training class: 1 series: 24
+15:03:44.167 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  training class: 2 series: 26
+15:03:44.263 [main] INFO net.seninp.jmotif.SAXVSMClassifier -- testData classes: 2, series length: 150
+15:03:44.265 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  test class: 1 series: 76
+15:03:44.265 [main] INFO net.seninp.jmotif.SAXVSMClassifier --  test class: 2 series: 74
+classification results: strategy EXACT, window 33, PAA 17, alphabet 15,  accuracy 0.98667,  error 0.01333
+```
 
-## Running the parameter sampler (optimizer)
+The first six lines go through SLF4J and Logback; the tool prints the last line itself. Two of
+the 150 test series are misclassified. On CBF none is:
 
-The first step of the algorithm, SAX discretization, needs three parameters: the sliding window size, the PAA size, and the alphabet size. Good values are hard to pick by hand, so we use the Dividing Rectangles (DiRect) optimization scheme to search for them.
+```console
+$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.SAXVSMClassifier \
+  -train src/resources/data/cbf/CBF_TRAIN -test src/resources/data/cbf/CBF_TEST -w 60 -p 8 -a 6
+...
+classification results: strategy EXACT, window 60, PAA 8, alphabet 6,  accuracy 1.00,  error 0.00
+```
 
-The DiRect sampler, `net.seninp.jmotif.direct.SAXVSMDirectSampler`, is the main class of the fat jar, so `java -jar` runs it. The options are `-wmin`/`-wmax` (default 10/100), `-pmin`/`-pmax` (default 3/10), `-amin`/`-amax` (default 3/5), `--threshold` (default 0.01), `--hold_out` (default 1), `--seed` (default: drawn at random), `-i`/`--iter` (default 1), `-b`/`--break` (default 0.001), and `--ensemble K` (default off). With `--ensemble K` the sampler also classifies the test data by a vote of every sampled point whose CV error is within K/n of the minimum (n training series) and prints that result on a `##ensemble` line; see [Why the single CV pick misses on small training sets](#why-the-single-cv-pick-misses-on-small-training-sets). With `--hold_out` above 1 the folds depend on a random order of the training series: the sampler prints the seed of that order as `CV seed`, and `--seed <seed>` repeats the folds. Window sizes must lie between 2 and the series length, PAA sizes must be at least 1 (and, for the classifier, at most the window size), alphabet sizes must lie between 2 and 20, the threshold must be finite and above 0 (0, negative values, NaN and infinities are rejected), and `--hold_out` must be at least 1; the sampler, the classifier, the clustering tool and the pattern explorer reject other values with one `Error:` line on stderr. The series in Gun_Point have length 150, so the run below searches window sizes 10–150, PAA sizes 5–75, and alphabet sizes 2–18:
+A series whose cosine similarity is the same for every class counts as misclassified; a tie among
+some of the classes goes to the first of them the classifier visits.
 
-	$ java -jar target/sax-vsm-2.1.2-jar-with-dependencies.jar \
-	  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
-	  -wmin 10 -wmax 150 -pmin 5 -pmax 75 -amin 2 -amax 18 --hold_out 1 -i 3
+### Choosing the SAX parameters (DiRect sampler)
 
-The run takes a few seconds. The fat jar logs at INFO; to see the cross-validation's
-`DEBUG` lines, run it with `-Dlogback.configurationFile=<your logback.xml>`. In this excerpt
-the log prefix (`HH:MM:SS.mmm [main] INFO net.seninp.jmotif.direct.SAXVSMDirectSampler -- `)
-is trimmed:
+SAX discretization needs three parameters: the sliding window size, the PAA size, and the alphabet
+size. Good values are hard to pick by hand; the sampler searches for them with the Dividing
+Rectangles (DiRect) scheme [3], scoring each parameter set by cross-validation on the training set.
+`net.seninp.jmotif.direct.SAXVSMDirectSampler` is the main class of the fat jar, so `java -jar`
+runs it.
 
-	SAX-VSM DiRect Sampler
-	parameters:
-	  train data: src/resources/data/Gun_Point/Gun_Point_TRAIN
-	  test data: src/resources/data/Gun_Point/Gun_Point_TEST
-	  SAX sliding window sizes: [10 - 150]
-	  SAX PAA sizes: [5 - 75]
-	  SAX alphabet sizes: [2 - 18]
-	  SAX normalization threshold: 0.01
-	  CV hold out: 1
-	  CV seed: 3193367349020119372
-	  max Iterations: 3
-	  Iteration halt threshold: 0.001
-	trainData classes: 2, series length: 150
-	 training class: 1 series: 24
-	 training class: 2 series: 26
-	testData classes: 2, series length: 150
-	 test class: 1 series: 76
-	 test class: 2 series: 74
-	running sampling for MINDIST strategy...
-	iteration: 0, minimal value 0.16 at 80, 40, 10
-	@0.86	126.66666666666666	40.0	10.0
-	@1.0	33.333333333333336	40.0	10.0
-	...
-	iteration: 3, minimal value 0.02 at 33, 17, 15
-	MAX allowed iterations num reached
-	min CV error 0.02 reached at [33, 17, 15], will use Params [windowSize=33, paaSize=17, alphabetSize=15, nThreshold=0.01, nrStrategy=MINDIST, cvError=0.02]
-	running sampling for EXACT strategy...
-	...
-	min CV error 0.00 reached at [80, 40, 10], [33, 17, 10], will use Params [windowSize=33, paaSize=17, alphabetSize=10, nThreshold=0.01, nrStrategy=EXACT, cvError=0.0]
-	running sampling for NONE strategy...
-	...
-	min CV error 0.00 reached at [80, 40, 10], [33, 17, 15], will use Params [windowSize=33, paaSize=17, alphabetSize=15, nThreshold=0.01, nrStrategy=NONE, cvError=0.0]
-	classification results: error 0.06, params: strategy MINDIST, window 33, PAA 17, alphabet 15, ( CV error 0.02)
-	#src/resources/data/Gun_Point/Gun_Point_TRAIN, 0.06, MINDIST, 33, 17, 15, 0.02
-	classification results: error 0.02667, params: strategy EXACT, window 33, PAA 17, alphabet 10, ( CV error 0.00)
-	#src/resources/data/Gun_Point/Gun_Point_TRAIN, 0.02667, EXACT, 33, 17, 10, 0.00
-	classification results: error 0.01333, params: strategy NONE, window 33, PAA 17, alphabet 15, ( CV error 0.00)
-	#src/resources/data/Gun_Point/Gun_Point_TRAIN, 0.01333, NONE, 33, 17, 15, 0.00
-	all done in # 6839 ms; that is 0d0h0m6s839ms
+| Option | Default | Meaning |
+|---|---|---|
+| `-train`, `--train_data` | | training file (required) |
+| `-test`, `--test_data` | | test file (required) |
+| `-wmin`, `-wmax` | 10, 100 | range of window sizes |
+| `-pmin`, `-pmax` | 3, 10 | range of PAA sizes |
+| `-amin`, `-amax` | 3, 5 | range of alphabet sizes |
+| `--threshold` | 0.01 | z-normalization threshold |
+| `--hold_out` | 1 | series held out in each cross-validation fold; 1 is leave-one-out |
+| `-i`, `--iter` | 1 | largest number of DiRect iterations |
+| `-b`, `--break` | 0.001 | the search stops when the CV error improves by no more than this three times in a row |
 
-The sampler runs once per numerosity reduction strategy (`MINDIST`, `EXACT`, `NONE`).
-Each evaluated point is logged as `@<CV error>\t<window>\t<PAA>\t<alphabet>`, and each
-iteration prints an `iteration: N, minimal value ... at w, p, a` summary. After the
-three searches, the sampler classifies the test data with each strategy's best
-parameters; the `#`-prefixed lines repeat those results as comma-separated values.
-When several parameter sets tie at the minimal CV error (here `[80, 40, 10]` and
-`[33, 17, 15]` for `NONE`), the sampler picks the one with the smallest sliding window.
-The `NONE` optimum `[33, 17, 15]` gives `error 0.01333`, the same as the classifier run
-above.
+With `--hold_out` above 1 the folds follow a random order of the training series. Release 2.1.2
+has no option to fix that order, so two runs can choose different parameters.
 
-As shown in our paper, DiRect is much faster than a grid search. The illustration below shows DiRect-driven parameter optimization for the SyntheticControl dataset. The left panel shows all points DiRect sampled in the `PAA ∗ Window ∗ Alphabet` space: red points have high cross-validation error and green points low. The green points concentrate at W=42, where the optimum is. The middle panel shows the classification error heat map from a complete scan of all **432** points of the hypercube slice at W=42. The right panel shows the same slice when DiRect drives the search: it found the optimum (P=8, A=4) after sampling **43** points, a 10x speed-up for this densely sampled slice.
+The series in Gun_Point have length 150, so the run below searches window sizes 10–150, PAA sizes
+5–75, and alphabet sizes 2–18:
+
+```console
+$ java -jar target/sax-vsm-2.1.2-jar-with-dependencies.jar \
+  -train src/resources/data/Gun_Point/Gun_Point_TRAIN -test src/resources/data/Gun_Point/Gun_Point_TEST \
+  -wmin 10 -wmax 150 -pmin 5 -pmax 75 -amin 2 -amax 18 --hold_out 1 -i 3
+```
+
+The run takes one to two seconds. The 2.1.2 fat jar logs at DEBUG, so this run also prints about
+4,800 `DEBUG` lines from the cross-validation; `-Dlogback.configurationFile=<your logback.xml>`
+with a root level of INFO leaves them out. The excerpt leaves the DEBUG lines out and trims the
+log prefix (`HH:MM:SS.mmm [main] INFO net.seninp.jmotif.direct.SAXVSMDirectSampler -- `) from the
+INFO lines:
+
+```text
+...
+running sampling for MINDIST strategy...
+iteration: 0, minimal value 0.16 at 80, 40, 10
+@0.86	126.66666666666666	40.0	10.0
+@1.0	33.333333333333336	40.0	10.0
+...
+iteration: 3, minimal value 0.02 at 33, 17, 15
+MAX allowed iterations num reached
+min CV error 0.02 reached at [33, 17, 15], will use Params [windowSize=33, paaSize=17, alphabetSize=15, nThreshold=0.01, nrStrategy=MINDIST, cvError=0.02]
+running sampling for EXACT strategy...
+...
+min CV error 0.00 reached at [80, 40, 10], [33, 17, 10], will use Params [windowSize=33, paaSize=17, alphabetSize=10, nThreshold=0.01, nrStrategy=EXACT, cvError=0.0]
+running sampling for NONE strategy...
+...
+min CV error 0.00 reached at [80, 40, 10], [33, 17, 15], will use Params [windowSize=33, paaSize=17, alphabetSize=15, nThreshold=0.01, nrStrategy=NONE, cvError=0.0]
+classification results: error 0.06, params: strategy MINDIST, window 33, PAA 17, alphabet 15, ( CV error 0.02)
+#src/resources/data/Gun_Point/Gun_Point_TRAIN, 0.06, MINDIST, 33, 17, 15, 0.02
+classification results: error 0.02667, params: strategy EXACT, window 33, PAA 17, alphabet 10, ( CV error 0.00)
+#src/resources/data/Gun_Point/Gun_Point_TRAIN, 0.02667, EXACT, 33, 17, 10, 0.00
+classification results: error 0.01333, params: strategy NONE, window 33, PAA 17, alphabet 15, ( CV error 0.00)
+#src/resources/data/Gun_Point/Gun_Point_TRAIN, 0.01333, NONE, 33, 17, 15, 0.00
+all done in # 1517 ms; that is 0d0h0m1s517ms
+```
+
+The sampler runs once per numerosity reduction strategy (`MINDIST`, `EXACT`, `NONE`). Each
+evaluated parameter set is logged as `@<CV error>\t<window>\t<PAA>\t<alphabet>`. After the three
+searches, the sampler classifies the test data with each strategy's best parameters; the
+`#`-prefixed lines repeat those results as comma-separated values. When several parameter sets
+tie at the lowest CV error (here `[80, 40, 10]` and `[33, 17, 15]` for `NONE`), the sampler tests
+the one with the smallest window; the rule is fixed in the code.
+
+DiRect evaluates fewer points than a grid search. The figure shows one search, on the
+SyntheticControl data set. Left: all points DiRect sampled in the PAA × window × alphabet space;
+red points have high cross-validation error and green points low, and the green points
+concentrate at W=42, where the optimum is. Middle: the classification error from a complete scan
+of all 432 points of the slice at W=42. Right: the same slice when DiRect drives the search; it
+found the optimum (P=8, A=4) after sampling 43 points, a tenth of the full scan.
 
 ![An example of the DiRect sampler run](https://raw.githubusercontent.com/jMotif/sax-vsm_classic/master/src/resources/assets/direct_sampling.png)
 
-## Interpretable classification
+The DiRect implementation is partially based on [JCOOL](https://github.com/cvut/JCOOL).
 
-Class `net.seninp.jmotif.direct.SAXVSMPatternExplorer` prints the five highest-weighted patterns of each class, the training series that contain them with a per-point weight "heat" vector, and the test series misclassified at the given parameters. It takes positional arguments: training file, test file, window size, PAA size, alphabet size, and strategy:
+### Exploring the class patterns
 
-	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.direct.SAXVSMPatternExplorer \
-	  src/resources/data/Gun_Point/Gun_Point_TRAIN src/resources/data/Gun_Point/Gun_Point_TEST 33 17 15 EXACT
-	...
-	Class key: 1
-	"mmmmmmlkigedcbbbb", 0.07139109545383755
-	"nnnnmljhfedcccccc", 0.06855348272682622
-	"mmmmmmmlkigecbbaa", 0.06541664738805206
-	"aaabdfiklllllllll", 0.06190996382402191
-	"oonnmkigeddcccccc", 0.06190996382402191
-	Class key: 2
-	"aaabcfiklllllllll", 0.07584953814054989
-	"cccccccdgjlmnnnnn", 0.06809101915593377
-	"cccccccdfilmnnnnn", 0.06809101915593377
-	"cccccccdehkmnnnnn", 0.06497534498963936
-	"dddddddddegjmnooo", 0.06497534498963936
-	...
+Class `net.seninp.jmotif.direct.SAXVSMPatternExplorer` prints the five highest-weighted patterns
+of each class, the training series that contain them with a per-point weight "heat" vector, and
+the test series misclassified at the given parameters. It takes positional arguments: training
+file, test file, window size, PAA size, alphabet size, and strategy:
 
-The R script `src/resources/RCode/best_words_heat.R` plots such patterns. Here is an example for the Gun_Point data:
+```console
+$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.direct.SAXVSMPatternExplorer \
+  src/resources/data/Gun_Point/Gun_Point_TRAIN src/resources/data/Gun_Point/Gun_Point_TEST 33 17 15 EXACT
+...
+Class key: 1
+"mmmmmmlkigedcbbbb", 0.07139109545383755
+"nnnnmljhfedcccccc", 0.06855348272682622
+"mmmmmmmlkigecbbaa", 0.06541664738805206
+"aaabdfiklllllllll", 0.06190996382402191
+"oonnmkigeddcccccc", 0.06190996382402191
+Class key: 2
+"aaabcfiklllllllll", 0.07584953814054989
+"cccccccdgjlmnnnnn", 0.06809101915593377
+"cccccccdfilmnnnnn", 0.06809101915593377
+"cccccccdehkmnnnnn", 0.06497534498963936
+"dddddddddegjmnooo", 0.06497534498963936
+...
+```
 
-![An example of class-characteristic patterns localization in Gun/Point data](https://raw.githubusercontent.com/jMotif/sax-vsm_classic/master/src/resources/assets/gun_point_heat.png)
+The R script `src/resources/RCode/best_words_heat.R` plots such patterns. For Gun_Point:
 
-The highlighted ranges match distinctive class features: class Gun is characterized most by the articulated movements for prop retrieval and aiming, and class Point by the "overshoot" phenomenon and a simpler movement before aiming.
+![An example of class-characteristic patterns localization in Gun_Point data](https://raw.githubusercontent.com/jMotif/sax-vsm_classic/master/src/resources/assets/gun_point_heat.png)
 
-## Unsupervised clustering
+The highlighted ranges match distinctive class features: class Gun is characterized most by the
+articulated movements for prop retrieval and aiming, and class Point by the "overshoot"
+phenomenon and a simpler movement before aiming.
 
-Classification merges all training series of a class into **one bag per class**. Clustering uses the same tf·idf geometry but builds **one vector per series** (labeled `class:index`) and groups the vectors with k-means or hierarchical clustering. The entry point is [`SAXVSMClustering`](src/main/java/net/seninp/jmotif/cluster/SAXVSMClustering.java) in package `net.seninp.jmotif.cluster`.
+### Clustering
+
+Classification merges all training series of a class into one bag per class. Clustering uses the
+same tf·idf geometry but builds one vector per series (labeled `class:index`) and groups the
+vectors with k-means or hierarchical clustering. The entry point is
+[`SAXVSMClustering`](src/main/java/net/seninp/jmotif/cluster/SAXVSMClustering.java) in package
+`net.seninp.jmotif.cluster`.
 
 ![CBF clustering overview](src/resources/assets/cbf_clustering_overview.png)
 
-*Figure: CBF train sample (30 series) — single-linkage dendrogram on per-series tf·idf vectors (top) and the three canonical shapes (bottom). Generated with [`cbf_clustering_plots.R`](src/resources/RCode/cbf_clustering_plots.R).*
+*Figure: CBF training set (30 series) — single-linkage dendrogram on per-series tf·idf vectors (top) and the three canonical shapes (bottom). Generated with [`cbf_clustering_plots.R`](src/resources/RCode/cbf_clustering_plots.R).*
 
-**Clustering purity** (the fraction of series whose true class matches the plurality label of their cluster) on the bundled UCR train sets, at the SAX parameters used in [Running the classifier](#running-the-classifier):
+Clustering purity is the fraction of series whose true class matches the plurality label of their
+cluster. On the bundled training sets, at the SAX parameters used in
+[Running the classifier](#running-the-classifier):
 
 | Dataset | Train series | *k* | Classifier test error | k-means purity | HC single purity (*k*-cut) |
 |---------|:------------:|:---:|----------------------:|---------------:|---------------------------:|
-| CBF | 30 | 3 | **0.00** (900 test) | **0.90** (furthest-first, seed 2) | **1.00** |
-| Gun_Point | 50 | 2 | **0.0133** (150 test) | **0.86** (furthest-first, seed 21) | 0.52–0.56 (root cut)* |
+| CBF | 30 | 3 | 0.00 (900 test) | 0.90 (furthest-first, seed 2) | 1.00 |
+| Gun_Point | 50 | 2 | 0.0133 (150 test) | 0.86 (furthest-first, seed 21) | 0.52* |
 
-\*Gun_Point does not split cleanly at the dendrogram root; use k-means or a [`Dendrogram.partition(k)`](src/main/java/net/seninp/jmotif/cluster/Dendrogram.java) cut rather than the top merge alone. CBF makes the better clustering demo: its three shapes separate almost perfectly in tf·idf space, as the 100% classifier accuracy on the full test set suggests.
+\*On Gun_Point the two branches under the dendrogram root do not follow the classes (complete
+linkage: 0.56); use k-means there.
 
-**Java example** (data under `src/resources/data/cbf/`):
+#### Java example
+
+Data under `src/resources/data/cbf/`:
 
 ```java
 import java.util.List;
@@ -241,84 +313,103 @@ ClusterAssignments hc = tree.partition(3);
 double hcPurity = hc.labelPurity(labels);
 ```
 
-The golden tests are in [`TestSAXVSMClustering`](src/test/java/net/seninp/jmotif/cluster/TestSAXVSMClustering.java). To redraw the figure, run the R script from its own directory (it reads `../data/cbf/CBF_TRAIN` and writes the PNGs to `src/resources/assets/`); it needs the R packages `jmotif`, `ggplot2`, `scales`, `gridExtra`, `ggdendro`, and `Cairo`:
+[`TestSAXVSMClustering`](src/test/java/net/seninp/jmotif/cluster/TestSAXVSMClustering.java) pins
+both purities.
 
-	$ cd src/resources/RCode && Rscript cbf_clustering_plots.R
+#### Command line
 
-**Command-line clustering.** Class [`SAXVSMClusteringCLI`](src/main/java/net/seninp/jmotif/cluster/SAXVSMClusteringCLI.java) prints usage when run without parameters. Its options are the classifier's SAX options plus `-train`, `-k` (default 3), `-m`/`--method` (`kmeans` or `hierarchical`), `--linkage` (`single` or `complete`), `--init` (`random` or `furthest_first`), `--seed`, and an optional `--newick_out` file. k-means on the CBF train set:
+Class [`SAXVSMClusteringCLI`](src/main/java/net/seninp/jmotif/cluster/SAXVSMClusteringCLI.java)
+takes the classifier's `-w`, `-p`, `-a`, `--strategy` and `--threshold`, and these options:
 
-	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
-	  -train src/resources/data/cbf/CBF_TRAIN -k 3 -w 60 -p 8 -a 6 --init furthest_first --seed 2
-	...
-	clustering results: method kmeans, strategy EXACT, window 60, PAA 8, alphabet 6, k 3, init furthest_first, seed 2, purity 0.90
-	  cluster 0 (n=7): {2=1, 3=6}
-	  cluster 1 (n=12): {1=10, 3=2}
-	  cluster 2 (n=11): {2=11}
+| Option | Default | Meaning |
+|---|---|---|
+| `-train`, `--train_data` | | training file (required) |
+| `-k`, `--clusters` | 3 | number of clusters |
+| `-m`, `--method` | `kmeans` | `kmeans` or `hierarchical` |
+| `--linkage` | `single` | hierarchical linkage: `single` or `complete` |
+| `--init` | `furthest_first` | k-means seeding: `random` or `furthest_first` |
+| `--seed` | 0 | random seed for the k-means seeding |
+| `--newick_out` | | file for the Newick output of hierarchical clustering |
+
+k-means on the CBF training set:
+
+```console
+$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
+  -train src/resources/data/cbf/CBF_TRAIN -k 3 -w 60 -p 8 -a 6 --init furthest_first --seed 2
+...
+clustering results: method kmeans, strategy EXACT, window 60, PAA 8, alphabet 6, k 3, init furthest_first, seed 2, purity 0.90
+  cluster 0 (n=7): {2=1, 3=6}
+  cluster 1 (n=12): {1=10, 3=2}
+  cluster 2 (n=11): {2=11}
+```
 
 Single-linkage hierarchical clustering with a 3-way partition:
 
-	$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
-	  -train src/resources/data/cbf/CBF_TRAIN -k 3 -m hierarchical --linkage single -w 60 -p 8 -a 6
-	...
-	clustering results: method hierarchical, strategy EXACT, window 60, PAA 8, alphabet 6, k 3, linkage single, purity 1.00
-	  cluster 0 (n=8): {3=8}
-	  cluster 1 (n=12): {2=12}
-	  cluster 2 (n=10): {1=10}
-	newick: (((((3:5:0.4611168962,3:1:0.4611168962):0.4648640026, ...
+```console
+$ java -cp "target/sax-vsm-2.1.2-jar-with-dependencies.jar" net.seninp.jmotif.cluster.SAXVSMClusteringCLI \
+  -train src/resources/data/cbf/CBF_TRAIN -k 3 -m hierarchical --linkage single -w 60 -p 8 -a 6
+...
+clustering results: method hierarchical, strategy EXACT, window 60, PAA 8, alphabet 6, k 3, linkage single, purity 1.00
+  cluster 0 (n=8): {3=8}
+  cluster 1 (n=12): {2=12}
+  cluster 2 (n=10): {1=10}
+newick: (((((3:5:0.4611168962,3:1:0.4611168962):0.4648640026, ...
+```
 
-The lines elided with `...` are SLF4J log lines; the `clustering results:` line, the per-cluster class counts, and the `newick:` line are plain stdout.
+### Argument ranges
 
-## Notes
+sax-vsm 2.1.2 does not check the values of its SAX arguments or of `--hold_out`, so keep them in
+range: the window from 2 to the series length, the PAA size from 1 to the window, the alphabet
+size from 2 to 20, the threshold finite and above 0, and `--hold_out` at least 1. Outside these
+ranges a tool may report `error 1.00`, end with a `SAXException` stack trace, or not return. The
+classifier, the sampler and the clustering tool also ignore options they do not know, so check
+the spelling.
 
-To validate the best parameters on the test data, the sampler picks the parameter set with the shortest sliding window. You may prefer another tie-break, for example the point whose neighborhood has the highest density of sampled points.
+## Conventions shared across implementations
 
-The code implements five ways to compute TF (term frequency). The `log1p` variant (first line) is the default and the one aligned with saxpy and jmotif-R:
+sax-vsm, jmotif-R and saxpy are kept aligned. Cross-language checks for the shared SAX layer
+(discord search, sliding-window SAX, RePair) and for SAX-VSM accuracy on CBF and Gun_Point live in
+[jmotif-conformance](https://github.com/jMotif/jmotif-conformance). The conformance suite pins
+sax-vsm at a master commit after 2.1.2.
 
-	double tfValue = Math.log(1.0D + Integer.valueOf(wordInBagFrequency).doubleValue());
-	// double tfValue = 1.0D + Math.log(Integer.valueOf(wordInBagFrequency).doubleValue());
-	// double tfValue = normalizedTF(bag, word.getKey());
-	// double tfValue = augmentedTF(bag, word.getKey());
-	// double tfValue = logAveTF(bag, word.getKey());
+- **SAX layer.** The SAX transform comes from jmotif-sax: z-normalization with the population
+  standard deviation, fractional PAA, Gaussian breakpoints, and a value on a breakpoint mapped to
+  the symbol above. sax-vsm 2.1.2 uses jmotif-sax 2.0.3, which rounds the breakpoints for
+  alphabet sizes 3 and 4 to 7 digits and differs from 2.1.0 by less than 1e-14 for the other
+  sizes; jmotif-sax 2.1.0, on master, holds the correctly rounded values.
+- **tf·idf weight.** Since 2.0.0 the weight of a word in a class is `ln(1 + tf) · ln(N / df)`, as
+  in saxpy and jmotif-R (tf: count of the word in the class bag; N: number of classes; df:
+  number of classes whose bag holds the word). Earlier releases used another scheme; see
+  [CHANGELOG.md](CHANGELOG.md).
 
-On many datasets these give quite different accuracy.
+## Performance
 
-The normalization threshold used in SAX discretization is another important hidden parameter. Changing it from 0.001 to 0.01 may change the classification accuracy considerably on datasets whose signal standard deviation is small, such as Beef.
-
-The cosine similarity of a series may come out the same for all classes. The current implementation counts that as a misclassification; you may prefer to assign the series to one of the classes at random.
-
-## The classification accuracy table
+### The classification accuracy table
 
 `scripts/ucr_accuracy.py` generated the table below from 50 data sets of the
-[UCR 2018 archive](https://www.cs.ucr.edu/~eamonn/time_series_data_2018/). For each data
-set and each numerosity reduction strategy, it runs the DiRect sampler
-(`SAXVSMDirectSampler`) on the training split with leave-one-out cross-validation
+[UCR 2018 archive](https://www.cs.ucr.edu/~eamonn/time_series_data_2018/) on 2026-12-04, with a
+build of master (2.1.3-SNAPSHOT in the stamp), not with 2.1.2. The script and the `--ensemble`
+option behind the *SAX-VSM vote* column are on master only. The stamp's commit, `3791108`, is not
+in the repository; a re-run of 31 data sets on master `c4d9bcb` reproduced every value.
+
+For each data set and each numerosity reduction strategy, the script runs the DiRect sampler
+(`SAXVSMDirectSampler`) on the training set with leave-one-out cross-validation
 (`--hold_out 1`) and at most ten DiRect iterations (`-i 10`). It keeps the strategy and
-parameters with the lowest CV error (ties go to EXACT, then NONE, then MINDIST) and reports
-their error on the test split. The search covers windows from 10 to the series length, PAA
-sizes from 5 to min(L/2, 75) and alphabets from 2 to 18. The Euclidean and DTW 1NN errors
-come from the archive's `DataSummary.csv` (DTW with the learned warping window). The run took
-under 40 minutes on a Ryzen 9 5950X, six data sets at a time (32 minutes without
-`--ensemble`); HandOutlines (series of 2,709 points) ran for most of it. Bold marks the lowest
-of the Euclidean, DTW and SAX-VSM errors; the *SAX-VSM vote* column, explained
-[below](#why-the-single-cv-pick-misses-on-small-training-sets), is bold when it is at or below
-both 1NN errors.
+parameters with the lowest CV error (ties go to EXACT, then NONE, then MINDIST) and reports their
+error on the test set. The search covers windows from 10 to the series length, PAA sizes from 5
+to min(L/2, 75) and alphabets from 2 to 18. The Euclidean and DTW 1NN errors come from the
+archive's `DataSummary.csv` (DTW with the learned warping window). The run took about 40 minutes
+on a Ryzen 9 5950X, six data sets at a time (32 minutes without `--ensemble`); HandOutlines
+(series of 2,709 points) ran for most of it. Bold marks the lowest of the Euclidean, DTW and
+SAX-VSM errors; the *SAX-VSM vote* column, explained
+[below](#small-training-sets-and-the-vote), is bold when it is at or below both 1NN errors.
 
-The *CV error* column is the training-set error the search ended at. A low CV error next to
-a high test error, as on Lightning2, SonyAIBORobotSurface1 and Symbols, means the parameters
-fit a small training set (20–60 series) better than they generalize. A high CV error, as on
-Beef, can also mean the search stopped early. With `-i 3`, as in the Gun_Point example above,
-the search on CBF stopped at CV error 0.33 and test error 0.55; with `-i 10` it reaches
-0.00 and 0.0089.
-
-Against the archival table below, the SAX-VSM error is lower on 15 data sets, within 0.005
-on 12 and higher on 22. It is higher by more than 0.05 on Haptics, Lightning2,
-SonyAIBORobotSurface1 and Symbols, and on Beef. The archival Beef error (0.2333) was never
-reproduced: its parameters were picked once, and later development lost them. The two tables
-differ in archive version, code (the archival one predates the 2.0.0 TF-IDF and SAX changes)
-and search settings, so they do not compare row for row. ArrowHead in the archival table is
-an older version with series of 495–625 points. Five archival data sets are not in the 2018
-archive: ARSim, Cricket, Mallet, Passgraph and Shield. Others appear under their 2018 names,
-for example 50words as FiftyWords and Lighting2 as Lightning2.
+The *CV error* column is the training-set error the search ended at. A low CV error next to a
+high test error, as on Lightning2, SonyAIBORobotSurface1 and Symbols, means the parameters fit a
+small training set (20–60 series) better than they generalize. A high CV error, as on Beef, can
+also mean the search stopped early. With `-i 3`, as in the
+[sampler example](#choosing-the-sax-parameters-direct-sampler), the search on CBF stopped at CV
+error 0.33 and test error 0.55; with `-i 10` it reaches 0.00 and 0.0089.
 
 <!-- ucr-accuracy:start -->
 _Generated 2026-12-04 17:44 UTC by `python3 scripts/ucr_accuracy.py --ucr-dir <UCRArchive_2018> --ensemble 3 --from-csv ucr_accuracy_vote.csv --update-readme` (sax-vsm 2.1.3-SNAPSHOT (sax-vsm-2.1.0-21-g3791108), openjdk version "21.0.13.1" 2026-11-17, AMD Ryzen 9 5950X 16-Core Processor; UCR 2018, --hold_out 1, -i 10, --ensemble 3)._
@@ -379,39 +470,35 @@ _Generated 2026-12-04 17:44 UTC by `python3 scripts/ucr_accuracy.py --ucr-dir <U
 SAX-VSM has the lowest (or tied lowest) error on 22 of 50 datasets. With the vote it is lowest or tied lowest on 25; the vote is lower than the single pick on 31 datasets and higher on 5.
 <!-- ucr-accuracy:end -->
 
-### Why the single CV pick misses on small training sets
+### Small training sets and the vote
 
-On 20–60 training series, leave-one-out CV error moves in steps of 1/n, and many parameter
-points tie at or near the minimum. On SonyAIBORobotSurface1, Symbols and Beef, the points with
-the lowest CV error test worse than the points just above them: DiRect finds the minimum, and
-the minimum is a lucky draw. sax-vsm 1.1.0 misses the archival errors on these data sets too,
-so the 2.0.0 changes do not explain the gap.
-
-The *SAX-VSM vote* column (`--ensemble 3`) classifies by the summed class cosines of every
-sampled point within 3/n of the minimum CV error. It is lower than the single pick on 31 of the
-50 data sets and higher on 5, and with it SAX-VSM is lowest or tied lowest on 25 instead of 22.
-K = 3 was chosen on six of the 50 data sets; on the other 44 the vote is lower on 25 and higher
-on 5. A vote cannot recover a pattern the training set lacks. In SonyAIBORobotSurface1 the word
-`bcdab` occurs in 21% of class-1 test series but in none of the 6 class-1 training series, so
-every voter reads it as evidence for class 2.
-
-[analysis/](analysis/README.md) holds the programs and the full write-up: a test-scored
-parameter grid, the patterns behind wrong calls, redrawn splits and the vote.
+On 20–60 training series, leave-one-out CV error moves in steps of 1/n, and many parameter sets
+tie at or near the minimum; on SonyAIBORobotSurface1, Symbols and Beef the parameter sets with
+the lowest CV error test worse than those just above them. The *SAX-VSM vote* column comes from
+the sampler's `--ensemble K` option, on master, with K = 3: it classifies by the summed class
+cosines of every sampled parameter set whose CV error is within K/n of the minimum (n training
+series). The line under the table gives its counts. K = 3
+was tuned on six of the 50 data sets; on the 44 not used for tuning, the vote is lower than the
+single pick on 25 and higher on 5. [analysis/](analysis/README.md) holds the programs and the
+full write-up: a test-scored parameter grid, the patterns behind wrong calls, redrawn splits and
+the vote.
 
 ### Archival table (pre-2.0.0)
+
+The archival table used older archive versions, older code (it predates the 2.0.0 tf·idf and SAX
+changes) and other search settings, so the two tables do not compare row for row. On the 50 data
+sets they share, the current SAX-VSM error is lower on 16 (15 without ArrowHead, whose archival
+version has series of 495–625 points), within 0.005 on 12 and higher on 22; it is higher by more
+than 0.05 on Beef, Haptics, Lightning2, SonyAIBORobotSurface1 and Symbols.
+[analysis/](analysis/README.md) examines that gap. Five archival data sets are not in the 2018
+archive: ARSim, Cricket, Mallet, Passgraph and Shield. Others appear under their 2018 names, for
+example 50words as FiftyWords and Lighting2 as Lightning2.
 
 <details>
 <summary>The table published with the original SAX-VSM paper (UCR archive before 2018)</summary>
 
-The table below was produced in automated mode with DiRect-driven parameter optimization. When several parameter combinations reach the same minimal CV error, the sampler picks the set with the smallest sliding window.
-
-**Archival only (pre-2.0.0):** the SAX-VSM column was produced with the earlier SMART
-tf·idf scheme (`1 + ln(tf)` / `log10`) and the pre-alignment SAX layer; do not treat it
-as current regression data. Spot checks with 2.1.1 on the bundled UCR sets: Gun_Point at
-`-w 33 -p 17 -a 15` gives error **0.01333** and CBF at `-w 60 -p 8 -a 6` gives error
-**0.00** (see [Running the classifier](#running-the-classifier)). Cross-language checks
-for those operating points live in
-[jmotif-conformance](https://github.com/jMotif/jmotif-conformance).
+The table below was produced in automated mode with DiRect-driven parameter optimization. It is
+archival: do not treat it as current regression data.
 
 | Dataset                 | Classes |  Length | Euclidean 1NN | DTW 1NN | SAX-VSM |
 |-------------------------|:-------:|:-------:|--------------:|--------:|--------:|
@@ -438,7 +525,7 @@ for those operating points live in
 | FacesUCR                    | 14      | 131     | 0.2307        | **0.0951**   | 0.1088  |
 | Fish                        | 7       | 463     | 0.2171        | 0.1657   | **0.0171**  |
 | FordA                       | 2       | 500     | 0.3136        | 0.2758   | **0.18561** |
-| FordB                       | 2       | 500     | 0.4037        | 0.3407   | 0.3309  |
+| FordB                       | 2       | 500     | 0.4037        | 0.3407   | **0.3309**  |
 | GunPoint                    | 2       | 150     | 0.0867        | 0.0933   | **0.0133**  |
 | HandOutlines                | 2       | 2,709   | 0.1378        | 0.1189   | **0.0703**  |
 | Haptics                     | 5       | 1,092   | 0.6299        | 0.6234   | **0.5844**  |
@@ -473,55 +560,63 @@ for those operating points live in
 
 </details>
 
-## Cross-implementation alignment
+## Development
 
-This Java code, jmotif-R (R/C++), and saxpy (Python) are kept aligned. Since 2.1.0 the
-build depends on the aligned `jmotif-sax` from Maven Central, so the SAX layer
-(population-std z-normalization, fractional PAA, Gaussian breakpoints, a value on a
-breakpoint maps to the symbol above) matches the other two to floating-point precision.
-The tf·idf weight uses log1p term frequency, `ln(1 + tf)`, and a natural-log IDF,
-`ln(N / df)`, as saxpy and jmotif-R do. Earlier versions used the SMART `1 + ln(tf)` /
-`log10` scheme; a cross-implementation study on CBF, Gun_Point, Coffee, Beef, OSULeaf,
-and Adiac found that `log1p` ties or beats it at the tuned operating point on every
-dataset. The IDF base is a per-word constant factor that cancels in the cosine
-similarity, so it changes only the printed weights, never a classification. The other
-TF variants remain in the source (see [Notes](#notes)).
+### Build from source
 
-Cross-language checks for the shared SAX layer (discord search, sliding-window SAX,
-RePair) and for SAX-VSM accuracy on CBF and Gun_Point live in
-[jmotif-conformance](https://github.com/jMotif/jmotif-conformance).
+The commands in this README name the 2.1.2 jars. To build them, check out the release tag (master
+builds `2.1.3-SNAPSHOT` jars) and run Maven; the `single` profile also assembles the fat jar:
 
-## What's new
+```console
+$ git checkout sax-vsm-2.1.2
+$ mvn -P single -DskipTests package
+```
 
-**2.1.2** (2026-12-04):
+The build produces the thin `target/sax-vsm-2.1.2.jar` and the fat
+`target/sax-vsm-2.1.2-jar-with-dependencies.jar`. Drop `-DskipTests` to run the test suite as
+part of the build.
 
-- Depends on jmotif-sax 2.0.3: HOT-SAX and brute-force discord search consider the last window, and HOT-SAX runs about 3× faster with the same results.
-- Log messages spell "cross validation" and "parameters" correctly.
+### Latest release
+
+**2.1.2** (2026-12-04)
+
+- Depends on jmotif-sax 2.0.3.
 - Updated dependencies (SLF4J 2.0.20, Logback 1.6.8, JCommander 1.82) and build plugins.
 
-**2.1.1** (2026-12-02), a bug-fix release:
+[CHANGELOG.md](CHANGELOG.md) lists every release, with dates, and the unreleased changes on
+master.
 
-- `KMeans` no longer crashes when a cluster empties; the cluster keeps its previous centroid.
-- `KMeans` stops after 500 iterations; all-zero tf·idf vectors could previously loop forever.
-- `TextProcessor.tfidfToTable` formats numbers with `Locale.US`, so decimal-comma locales no longer break its comma-separated output.
+### On master, for the next release
 
-[CHANGELOG.md](CHANGELOG.md) lists every release, with dates, and the unreleased changes on master.
+Master builds `sax-vsm-2.1.3-SNAPSHOT*.jar` and is not on Maven Central. Where it differs from
+this README:
+
+- jmotif-sax 2.1.0 replaces 2.0.3. Logback is an optional dependency: add the SLF4J provider of
+  your choice. The fat jar logs at INFO.
+- The sampler has two more options. `--seed` repeats the fold order for `--hold_out` above 1; the
+  sampler prints the seed it used as `CV seed`. `--ensemble K` adds the vote described under
+  [Small training sets and the vote](#small-training-sets-and-the-vote), on one `##ensemble`
+  line per strategy.
+- The four tools reject values outside the ranges under [Argument ranges](#argument-ranges) with
+  one `Error:` line on stderr and exit status 246. The PAA limit holds for the classifier, the
+  clustering tool and the pattern explorer; the sampler requires only `-pmin` ≤ `-wmax`. In the
+  classifier, the sampler and the clustering tool, unknown options are errors and `--help`
+  prints the usage.
+- NaN values are imputed by linear interpolation; an infinite value is an error.
 
 ## References
 
-[1] Lin, J., Keogh, E., Wei, L. and Lonardi, S., [*Experiencing SAX: a Novel Symbolic Representation of Time Series*](https://web.archive.org/web/2021/http://cs.gmu.edu/~jessica/SAX_DAMI_preprint.pdf). [DMKD Journal](https://doi.org/10.1007/s10618-007-0064-z), 2007.
+[1] Lin, J., Keogh, E., Wei, L., Lonardi, S., *Experiencing SAX: a novel symbolic representation of time series*, Data Mining and Knowledge Discovery, 15(2), 107–144, 2007. https://doi.org/10.1007/s10618-007-0064-z [Preprint (PDF)](https://web.archive.org/web/2021/http://cs.gmu.edu/~jessica/SAX_DAMI_preprint.pdf).
 
-[2] Salton, G., Wong, A., Yang., C., [*A vector space model for automatic indexing*](https://doi.org/10.1145/361219.361220). Commun. ACM 18, 11, 613–620, 1975.
+[2] Salton, G., Wong, A., Yang, C.S., *A vector space model for automatic indexing*, Communications of the ACM, 18(11), 613–620, 1975. https://doi.org/10.1145/361219.361220
 
-[3] Jones, D. R., Perttunen, C. D., and Stuckman, B. E., [*Lipschitzian optimization without the Lipschitz constant*](https://doi.org/10.1007/BF00941892), Journal of Optimization Theory and Applications, vol. 79, no. 1, pp. 157–181, 1993.
-
-[4] The DiRect implementation is partially based on [JCOOL](https://github.com/cvut/JCOOL).
+[3] Jones, D.R., Perttunen, C.D., Stuckman, B.E., *Lipschitzian optimization without the Lipschitz constant*, Journal of Optimization Theory and Applications, 79(1), 157–181, 1993. https://doi.org/10.1007/BF00941892
 
 ## Citing this work
 
 If you use SAX-VSM, please cite our paper:
 
-Senin, Pavel and Malinchik, Sergey, [*SAX-VSM: Interpretable Time Series Classification Using SAX and Vector Space Model*](https://doi.org/10.1109/ICDM.2013.52), Data Mining (ICDM), 2013 IEEE 13th International Conference on, pp. 1175–1180, 7–10 Dec. 2013. [Preprint (PDF)](https://github.com/csdl/techreports/raw/master/techreports/2011/11-09/11-09.pdf). BibTeX: [`citation.bib`](citation.bib).
+Senin, P., Malinchik, S., *SAX-VSM: Interpretable Time Series Classification Using SAX and Vector Space Model*, 2013 IEEE 13th International Conference on Data Mining, 1175–1180, 2013. https://doi.org/10.1109/ICDM.2013.52 [Preprint (PDF)](https://github.com/csdl/techreports/raw/master/techreports/2011/11-09/11-09.pdf). BibTeX: [`citation.bib`](citation.bib).
 
 ![Cite please!](https://raw.githubusercontent.com/jMotif/sax-vsm_classic/master/src/resources/assets/citation.jpg)
 
