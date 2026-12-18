@@ -284,10 +284,12 @@ under that version.)
 
 ## [2.0.1] — 2026-07-09
 
-Stack alignment release: TF·IDF weighting standardized to `log1p` across saxpy, jmotif-R,
-and Java; verified 3-way identical on CBF via
+Stack alignment release: verified 3-way identical on CBF via
 [jmotif-conformance](https://github.com/jMotif/jmotif-conformance). Published to Maven
 Central.
+
+(Correction, 2026-12-18: this entry credited 2.0.1 with the `log1p` TF·IDF weighting; the
+`sax-vsm-2.0.0` tag already has it. See 2.0.0.)
 
 ## [2.0.0] — 2026-06-29
 
@@ -295,6 +297,18 @@ First release of the aligned 2.x SAX-VSM classifier line. See git tag `sax-vsm-2
 
 (This entry was dated 2026-06-30, the day the GitHub release page was created; the tag
 and the Maven Central upload are dated 2026-06-29.)
+
+### Changed
+- **TF·IDF weighting standardized to `log1p` across saxpy, jmotif-R, and Java.** The weight
+  of a word in a class is `ln(1 + tf) · ln(N / df)`. Releases through 1.1.0 used
+  `1 + ln(tf)` with a `log10` IDF, the
+  [ltc.nnn](https://nlp.stanford.edu/IR-book/html/htmledition/document-and-query-weighting-schemes-1.html)
+  scheme in SMART notation. The IDF base is a per-word constant factor that cancels in the
+  cosine similarity, so it changes only the printed weights, never a classification. The
+  source keeps four other TF variants, commented out (`TextProcessor.computeTFIDF`).
+- **Results change.** On Gun_Point at `-w 33 -p 17 -a 15`, 1.1.0 reported
+  `accuracy 1.00, error 0.00`; since 2.0.0 the same parameters misclassify two of the 150
+  test series (`accuracy 0.98667, error 0.01333`).
 
 ## [1.1.0] — 2021-12-28
 
